@@ -1,13 +1,9 @@
 package io.github.danielcristeaa.wristcharge.mobile
 
 import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -15,7 +11,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -46,12 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
-import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.DateFormat
@@ -79,20 +73,19 @@ private fun MobileHomeScreen(mobileState: MobileState) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    var hasNotifPermission by remember {
-        mutableStateOf(NotificationHelper.hasNotificationPermission(context))
+    var permissionsHealth by remember {
+        mutableStateOf(PermissionsHealthChecker.check(context))
     }
-    var isUnrestrictedBattery by remember {
-        mutableStateOf(isIgnoringBatteryOptimizations(context))
-    }
+    var hasRequestedNotifPermission by remember { mutableStateOf(false) }
     var connectedNodes by remember { mutableStateOf<List<Node>>(emptyList()) }
     var nodeError by remember { mutableStateOf<String?>(null) }
     var checkingNodes by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasNotifPermission = granted
+    ) { _ ->
+        hasRequestedNotifPermission = true
+        permissionsHealth = PermissionsHealthChecker.check(context)
     }
 
     suspend fun refreshNodes() {
@@ -108,7 +101,10 @@ private fun MobileHomeScreen(mobileState: MobileState) {
     }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            hasRequestedNotifPermission = true
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         refreshNodes()
@@ -117,8 +113,7 @@ private fun MobileHomeScreen(mobileState: MobileState) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasNotifPermission = NotificationHelper.hasNotificationPermission(context)
-                isUnrestrictedBattery = isIgnoringBatteryOptimizations(context)
+                permissionsHealth = PermissionsHealthChecker.check(context)
                 scope.launch { refreshNodes() }
             }
         }
@@ -173,33 +168,31 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Notifications",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (hasNotifPermission) {
-                            "Allowed — alerts will appear when watch drops below ${AlertProtocol.DEFAULT_THRESHOLDS.joinToString("%, ", postfix = "%")}."
-                        } else {
-                            "Permission required to show watch battery alerts."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            },
+            PermissionsHealthCard(
+                health = permissionsHealth,
+                onFixNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !NotificationHelper.hasNotificationPermission(context)
+                    ) {
+                        val activity = context as? Activity
+                        if (!hasRequestedNotifPermission ||
+                            (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                                activity,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ))
                         ) {
-                            Text("Grant Permission")
+                            hasRequestedNotifPermission = true
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            PermissionsDeepLinks.openNotificationSettings(context)
                         }
+                    } else {
+                        PermissionsDeepLinks.openNotificationSettings(context)
                     }
-                }
-            }
+                },
+                onOpenBatterySettings = { PermissionsDeepLinks.openBatterySettings(context) },
+                onOpenDndSettings = { PermissionsDeepLinks.openDndAccessSettings(context) },
+            )
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -235,38 +228,6 @@ private fun MobileHomeScreen(mobileState: MobileState) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Background Battery Usage",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (isUnrestrictedBattery) {
-                            "Unrestricted — Samsung One UI will not sleep the listener service."
-                        } else {
-                            "Recommended: open App Info → Battery and select Unrestricted so Samsung Deep Sleep does not delay alerts."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row {
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                )
-                                context.startActivity(intent)
-                            },
-                        ) {
-                            Text("Open App Info")
-                        }
-                    }
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
                         text = "Appearance",
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -294,9 +255,4 @@ private fun MobileHomeScreen(mobileState: MobileState) {
             }
         }
     }
-}
-
-private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
-    return powerManager.isIgnoringBatteryOptimizations(context.packageName)
 }
