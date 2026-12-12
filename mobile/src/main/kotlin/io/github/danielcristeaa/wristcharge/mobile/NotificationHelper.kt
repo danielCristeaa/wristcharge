@@ -41,25 +41,51 @@ object NotificationHelper {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    internal data class NotificationContent(
+        val title: String,
+        val body: String,
+        val showSnoozeActions: Boolean,
+    )
+
+    internal fun buildNotificationContent(
+        payload: AlertProtocol.BatteryAlertPayload,
+        watchName: String? = null,
+        isReminder: Boolean = false,
+    ): NotificationContent {
+        val label = watchName?.takeIf { it.isNotBlank() } ?: "Watch"
+        return when {
+            payload.isTest -> NotificationContent(
+                title = "WristCharge Test Alert",
+                body = "Connection verified! $label battery is currently at ${payload.currentPercent}%.",
+                showSnoozeActions = false,
+            )
+            isReminder -> NotificationContent(
+                title = "$label Battery Reminder (${payload.triggeredThreshold}%)",
+                body = "Reminder: $label battery was at ${payload.currentPercent}%. Time to charge.",
+                showSnoozeActions = true,
+            )
+            else -> NotificationContent(
+                title = "$label Battery Low (${payload.triggeredThreshold}%)",
+                body = "$label battery is at ${payload.currentPercent}%. Time to charge.",
+                showSnoozeActions = true,
+            )
+        }
+    }
+
     fun showBatteryAlert(
         context: Context,
         payload: AlertProtocol.BatteryAlertPayload,
         watchName: String? = null,
+        isReminder: Boolean = false,
     ) {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return
 
-        val label = watchName?.takeIf { it.isNotBlank() } ?: "Watch"
-        val title = if (payload.isTest) {
-            "WristCharge Test Alert"
-        } else {
-            "$label Battery Low (${payload.triggeredThreshold}%)"
-        }
-        val body = if (payload.isTest) {
-            "Connection verified! $label battery is currently at ${payload.currentPercent}%."
-        } else {
-            "$label battery is at ${payload.currentPercent}%. Time to charge."
-        }
+        val content = buildNotificationContent(
+            payload = payload,
+            watchName = watchName,
+            isReminder = isReminder,
+        )
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -71,17 +97,38 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_watch_battery)
-            .setContentTitle(title)
-            .setContentText(body)
+            .setContentTitle(content.title)
+            .setContentText(content.body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .build()
+
+        if (content.showSnoozeActions) {
+            SnoozeOption.entries.forEach { option ->
+                val snoozeIntent = SnoozeAlertReceiver.createIntent(
+                    context = context,
+                    option = option,
+                    payload = payload,
+                    watchName = watchName,
+                )
+                val snoozePendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    option.requestCode,
+                    snoozeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                builder.addAction(0, option.actionLabel, snoozePendingIntent)
+            }
+        }
 
         val id = if (payload.isTest) NOTIFICATION_ID_TEST else NOTIFICATION_ID_ALERT
-        NotificationManagerCompat.from(context).notify(id, notification)
+        NotificationManagerCompat.from(context).notify(id, builder.build())
+    }
+
+    fun cancelBatteryAlert(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_ALERT)
     }
 }

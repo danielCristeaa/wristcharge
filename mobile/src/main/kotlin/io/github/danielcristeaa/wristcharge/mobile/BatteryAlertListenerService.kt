@@ -21,6 +21,9 @@ class BatteryAlertListenerService : WearableListenerService() {
         }
 
         val payload = AlertProtocol.decodePayload(messageEvent.data, isTest = isTest) ?: return
+        if (!isTest) {
+            SnoozeScheduler.cancel(applicationContext)
+        }
         NotificationHelper.showBatteryAlert(applicationContext, payload)
 
         val timestampMs = System.currentTimeMillis()

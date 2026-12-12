@@ -32,5 +32,9 @@
                     android:scheme="wear" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".mobile.SnoozeAlertReceiver"
+            android:exported="false" />
     </application>
 </manifest>
