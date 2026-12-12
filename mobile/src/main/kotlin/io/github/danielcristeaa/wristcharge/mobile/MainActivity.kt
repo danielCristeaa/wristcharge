@@ -29,6 +29,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -60,8 +63,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         NotificationHelper.ensureChannel(this)
         setContent {
-            MaterialTheme {
-                MobileHomeScreen()
+            val mobileState by MobilePreferences.stateFlow(this)
+                .collectAsState(initial = MobileState())
+            WristChargeTheme(themeMode = mobileState.themeMode) {
+                MobileHomeScreen(mobileState = mobileState)
             }
         }
     }
@@ -69,11 +74,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MobileHomeScreen() {
+private fun MobileHomeScreen(mobileState: MobileState) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val mobileState by MobilePreferences.stateFlow(context).collectAsState(initial = MobileState())
 
     var hasNotifPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
@@ -255,6 +259,35 @@ private fun MobileHomeScreen() {
                             },
                         ) {
                             Text("Open App Info")
+                        }
+                    }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Appearance",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val modes = ThemeMode.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        modes.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = mobileState.themeMode == mode,
+                                onClick = {
+                                    scope.launch {
+                                        MobilePreferences.setThemeMode(context, mode)
+                                    }
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = modes.size,
+                                ),
+                            ) {
+                                Text(mode.label)
+                            }
                         }
                     }
                 }
