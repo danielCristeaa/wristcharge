@@ -176,6 +176,7 @@ private fun MobileHomeScreen(mobileState: MobileState) {
 
             PermissionsHealthCard(
                 health = permissionsHealth,
+                lowBatteryThresholds = mobileState.lowBatteryThresholds,
                 onFixNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !NotificationHelper.hasNotificationPermission(context)
@@ -242,6 +243,21 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    LowBatteryThresholdsSection(
+                        thresholds = mobileState.lowBatteryThresholds,
+                        onUpdateThresholds = { updated ->
+                            scope.launch {
+                                val normalized = AlertProtocol.normalizeThresholds(updated)
+                                MobilePreferences.setLowBatteryThresholds(context, normalized)
+                                runCatching {
+                                    MobileSettingsSync.pushLowBatteryThresholds(context, normalized)
+                                }
+                            }
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

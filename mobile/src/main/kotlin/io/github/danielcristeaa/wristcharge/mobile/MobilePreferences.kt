@@ -30,6 +30,7 @@ data class MobileState(
     val lastAlertThreshold: Int? = null,
     val lastAlertIsTest: Boolean = false,
     val lastAlertType: AlertProtocol.AlertType = AlertProtocol.AlertType.LOW_BATTERY,
+    val lowBatteryThresholds: List<Int> = AlertProtocol.DEFAULT_THRESHOLDS,
     val highChargeAlertEnabled: Boolean = true,
     val criticalDndBypassEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -41,6 +42,7 @@ object MobilePreferences {
     private val KEY_LAST_ALERT_THRESHOLD = intPreferencesKey("last_alert_threshold")
     private val KEY_LAST_ALERT_IS_TEST = booleanPreferencesKey("last_alert_is_test")
     private val KEY_LAST_ALERT_TYPE = stringPreferencesKey("last_alert_type")
+    private val KEY_LOW_BATTERY_THRESHOLDS = stringPreferencesKey("low_battery_thresholds")
     private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
     private val KEY_CRITICAL_DND_BYPASS_ENABLED = booleanPreferencesKey("critical_dnd_bypass_enabled")
     private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -65,6 +67,7 @@ object MobilePreferences {
                 lastAlertThreshold = prefs[KEY_LAST_ALERT_THRESHOLD],
                 lastAlertIsTest = lastAlertIsTest,
                 lastAlertType = lastAlertType,
+                lowBatteryThresholds = AlertProtocol.decodeThresholds(prefs[KEY_LOW_BATTERY_THRESHOLDS]),
                 highChargeAlertEnabled = prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] ?: true,
                 criticalDndBypassEnabled = prefs[KEY_CRITICAL_DND_BYPASS_ENABLED] ?: false,
                 themeMode = themeMode,
@@ -74,6 +77,12 @@ object MobilePreferences {
     suspend fun setThemeMode(context: Context, mode: ThemeMode) {
         context.mobileDataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setLowBatteryThresholds(context: Context, thresholds: List<Int>) {
+        context.mobileDataStore.edit { prefs ->
+            prefs[KEY_LOW_BATTERY_THRESHOLDS] = AlertProtocol.encodeThresholds(thresholds)
         }
     }
 

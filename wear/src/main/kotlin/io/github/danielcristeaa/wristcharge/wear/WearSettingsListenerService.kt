@@ -16,24 +16,38 @@ class WearSettingsListenerService : WearableListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
-        var latestEnabled: Boolean? = null
+        var latestHighChargeEnabled: Boolean? = null
+        var latestThresholds: List<Int>? = null
+
         for (event in dataEvents) {
-            if (event.type == DataEvent.TYPE_CHANGED &&
-                event.dataItem.uri.path == AlertProtocol.PATH_SETTINGS
-            ) {
-                val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                if (dataMap.containsKey(AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED)) {
-                    latestEnabled = dataMap.getBoolean(
-                        AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
-                        true,
-                    )
+            if (event.type != DataEvent.TYPE_CHANGED) continue
+            when (event.dataItem.uri.path) {
+                AlertProtocol.PATH_SETTINGS -> {
+                    val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+                    if (dataMap.containsKey(AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED)) {
+                        latestHighChargeEnabled = dataMap.getBoolean(
+                            AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
+                            true,
+                        )
+                    }
+                }
+                AlertProtocol.PATH_THRESHOLDS -> {
+                    val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+                    dataMap.getIntegerArrayList(AlertProtocol.KEY_LOW_BATTERY_THRESHOLDS)?.let { raw ->
+                        latestThresholds = AlertProtocol.normalizeThresholds(raw)
+                    }
                 }
             }
         }
 
-        val enabled = latestEnabled ?: return
+        if (latestHighChargeEnabled == null && latestThresholds == null) return
         serviceScope.launch {
-            WearPreferences.setHighChargeAlertEnabled(applicationContext, enabled)
+            latestHighChargeEnabled?.let { enabled ->
+                WearPreferences.setHighChargeAlertEnabled(applicationContext, enabled)
+            }
+            latestThresholds?.let { thresholds ->
+                WearPreferences.setLowBatteryThresholds(applicationContext, thresholds)
+            }
         }
     }
 

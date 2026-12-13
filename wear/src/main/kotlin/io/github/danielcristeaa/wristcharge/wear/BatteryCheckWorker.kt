@@ -26,6 +26,7 @@ class BatteryCheckWorker(
             currentPercent = battery.percent,
             isCharging = battery.isCharging,
             lastNotifiedThreshold = state.lastNotifiedThreshold,
+            thresholds = state.lowBatteryThresholds,
         )
         val highEvaluation = if (state.highChargeAlertEnabled) {
             ThresholdEvaluator.evaluateHighCharge(

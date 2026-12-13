@@ -47,6 +47,10 @@
                     android:host="*"
                     android:pathPrefix="/settings"
                     android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/thresholds"
+                    android:scheme="wear" />
             </intent-filter>
         </service>
     </application>

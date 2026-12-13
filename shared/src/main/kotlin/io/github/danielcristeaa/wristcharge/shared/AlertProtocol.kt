@@ -8,9 +8,16 @@ object AlertProtocol {
     const val PATH_HIGH_CHARGE_ALERT = "/high_charge_alert"
     const val PATH_TEST_ALERT = "/test_alert"
     const val PATH_SETTINGS = "/settings"
+    const val PATH_THRESHOLDS = "/thresholds"
 
     const val KEY_HIGH_CHARGE_ALERT_ENABLED = "high_charge_alert_enabled"
     const val KEY_SETTINGS_UPDATED_AT = "updated_at"
+    const val KEY_LOW_BATTERY_THRESHOLDS = "low_battery_thresholds"
+    const val KEY_THRESHOLDS_UPDATED_AT = "updated_at"
+
+    const val MIN_THRESHOLD_PERCENT = 1
+    const val MAX_THRESHOLD_PERCENT = 99
+    const val MAX_THRESHOLD_COUNT = 6
 
     val DEFAULT_THRESHOLDS: List<Int> = listOf(50, 30, 15)
     val DEFAULT_HIGH_THRESHOLDS: List<Int> = listOf(80)
@@ -61,4 +68,37 @@ object AlertProtocol {
             type = type,
         )
     }
+
+    /**
+     * Normalizes low-battery thresholds to valid unique percentages (1..99), sorted descending,
+     * capped at [MAX_THRESHOLD_COUNT]. Falls back to [DEFAULT_THRESHOLDS] if none are valid.
+     */
+    fun normalizeThresholds(thresholds: Iterable<Int>): List<Int> =
+        thresholds
+            .filter { it in MIN_THRESHOLD_PERCENT..MAX_THRESHOLD_PERCENT }
+            .distinct()
+            .sortedDescending()
+            .take(MAX_THRESHOLD_COUNT)
+            .ifEmpty { DEFAULT_THRESHOLDS }
+
+    /**
+     * Encodes normalized thresholds as a comma-separated string.
+     */
+    fun encodeThresholds(thresholds: Iterable<Int>): String =
+        normalizeThresholds(thresholds).joinToString(",")
+
+    /**
+     * Decodes a comma-separated threshold list, falling back to [DEFAULT_THRESHOLDS] when blank or invalid.
+     */
+    fun decodeThresholds(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return DEFAULT_THRESHOLDS
+        val parsed = raw.split(',').mapNotNull { it.trim().toIntOrNull() }
+        return normalizeThresholds(parsed)
+    }
+
+    /**
+     * Formats normalized thresholds for UI display (e.g., `"50%, 30%, 15%"`).
+     */
+    fun formatThresholds(thresholds: Iterable<Int>): String =
+        normalizeThresholds(thresholds).joinToString(", ") { "$it%" }
 }

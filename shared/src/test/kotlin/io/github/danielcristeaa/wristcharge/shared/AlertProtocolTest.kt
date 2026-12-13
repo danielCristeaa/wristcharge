@@ -63,4 +63,42 @@ class AlertProtocolTest {
         assertNull(AlertProtocol.decodePayload("-1:50".toByteArray()))
         assertNull(AlertProtocol.decodePayload("50:30:15".toByteArray()))
     }
+
+    @Test
+    fun `normalizeThresholds sorts descending, deduplicates, and filters invalid values`() {
+        val result = AlertProtocol.normalizeThresholds(listOf(15, 0, 50, 100, 30, 50, -5))
+        assertEquals(listOf(50, 30, 15), result)
+    }
+
+    @Test
+    fun `normalizeThresholds caps at MAX_THRESHOLD_COUNT keeping highest values`() {
+        val result = AlertProtocol.normalizeThresholds(listOf(10, 20, 30, 40, 50, 60, 70, 80))
+        assertEquals(listOf(80, 70, 60, 50, 40, 30), result)
+    }
+
+    @Test
+    fun `normalizeThresholds falls back to DEFAULT_THRESHOLDS when empty or all out of range`() {
+        assertEquals(AlertProtocol.DEFAULT_THRESHOLDS, AlertProtocol.normalizeThresholds(emptyList()))
+        assertEquals(AlertProtocol.DEFAULT_THRESHOLDS, AlertProtocol.normalizeThresholds(listOf(0, 100, -10)))
+    }
+
+    @Test
+    fun `encodeThresholds and decodeThresholds round-trip preserves normalized descending order`() {
+        val encoded = AlertProtocol.encodeThresholds(listOf(15, 45, 30, 45))
+        assertEquals("45,30,15", encoded)
+        assertEquals(listOf(45, 30, 15), AlertProtocol.decodeThresholds(encoded))
+    }
+
+    @Test
+    fun `decodeThresholds falls back to DEFAULT_THRESHOLDS on null, blank, or invalid input and ignores bad tokens`() {
+        assertEquals(AlertProtocol.DEFAULT_THRESHOLDS, AlertProtocol.decodeThresholds(null))
+        assertEquals(AlertProtocol.DEFAULT_THRESHOLDS, AlertProtocol.decodeThresholds("   "))
+        assertEquals(AlertProtocol.DEFAULT_THRESHOLDS, AlertProtocol.decodeThresholds("abc,xyz"))
+        assertEquals(listOf(40, 15), AlertProtocol.decodeThresholds("40, bad, 15"))
+    }
+
+    @Test
+    fun `formatThresholds formats sorted values as percentages`() {
+        assertEquals("50%, 30%, 15%", AlertProtocol.formatThresholds(listOf(30, 50, 15)))
+    }
 }

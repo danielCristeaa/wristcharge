@@ -31,6 +31,7 @@ private enum class HealthActionStyle {
 @Composable
 fun PermissionsHealthCard(
     health: PermissionsHealthState,
+    lowBatteryThresholds: List<Int> = AlertProtocol.DEFAULT_THRESHOLDS,
     onFixNotifications: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenDndSettings: () -> Unit,
@@ -84,7 +85,7 @@ fun PermissionsHealthCard(
             PermissionHealthRow(
                 title = "Notifications · Required",
                 description = if (health.notificationsGranted) {
-                    "Allowed — alerts for ${AlertProtocol.DEFAULT_THRESHOLDS.joinToString("%, ", postfix = "%")}."
+                    "Allowed — alerts for ${AlertProtocol.formatThresholds(lowBatteryThresholds)}."
                 } else {
                     "Blocked — required to show watch battery alerts."
                 },

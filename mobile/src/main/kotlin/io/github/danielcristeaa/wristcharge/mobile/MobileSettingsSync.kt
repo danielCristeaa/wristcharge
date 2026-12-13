@@ -19,4 +19,20 @@ object MobileSettingsSync {
 
         Wearable.getDataClient(context).putDataItem(request).await()
     }
+
+    /**
+     * Pushes the customized low-battery thresholds to the Wearable Data Layer `/thresholds` item.
+     */
+    suspend fun pushLowBatteryThresholds(context: Context, thresholds: List<Int>) {
+        val normalized = AlertProtocol.normalizeThresholds(thresholds)
+        val request = PutDataMapRequest.create(AlertProtocol.PATH_THRESHOLDS).apply {
+            dataMap.putIntegerArrayList(
+                AlertProtocol.KEY_LOW_BATTERY_THRESHOLDS,
+                ArrayList(normalized),
+            )
+            dataMap.putLong(AlertProtocol.KEY_THRESHOLDS_UPDATED_AT, System.currentTimeMillis())
+        }.asPutDataRequest().setUrgent()
+
+        Wearable.getDataClient(context).putDataItem(request).await()
+    }
 }

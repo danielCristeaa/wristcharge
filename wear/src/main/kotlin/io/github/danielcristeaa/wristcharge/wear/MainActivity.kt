@@ -55,6 +55,9 @@ private fun WearHomeScreen() {
 
     LaunchedEffect(Unit) {
         battery = BatteryReader.read(context)
+        runCatching {
+            WearSettingsSync.syncThresholdsFromDataLayer(context)
+        }
     }
 
     AppScaffold {
@@ -87,6 +90,15 @@ private fun WearHomeScreen() {
                     Text(
                         text = "${battery.percent}% · $statusLabel",
                         style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "Alerts: ${AlertProtocol.formatThresholds(wearState.lowBatteryThresholds)}",
+                        style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -158,7 +170,8 @@ private fun WearHomeScreen() {
                                         context = context,
                                         path = AlertProtocol.PATH_TEST_ALERT,
                                         currentPercent = battery.percent,
-                                        triggeredThreshold = AlertProtocol.DEFAULT_THRESHOLDS.first(),
+                                        triggeredThreshold = wearState.lowBatteryThresholds.firstOrNull()
+                                            ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
                                     )
                                     if (sentCount > 0) {
                                         "Sent to phone ($sentCount)"

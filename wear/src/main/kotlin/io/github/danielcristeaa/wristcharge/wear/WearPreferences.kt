@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -19,6 +21,7 @@ private val Context.wearDataStore: DataStore<Preferences> by preferencesDataStor
 data class WearState(
     val monitoringEnabled: Boolean = true,
     val highChargeAlertEnabled: Boolean = true,
+    val lowBatteryThresholds: List<Int> = AlertProtocol.DEFAULT_THRESHOLDS,
     val lastNotifiedThreshold: Int? = null,
     val lastNotifiedHighThreshold: Int? = null,
     val lastCheckTimestampMs: Long? = null,
@@ -27,6 +30,7 @@ data class WearState(
 object WearPreferences {
     private val KEY_MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
     private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
+    private val KEY_LOW_BATTERY_THRESHOLDS = stringPreferencesKey("low_battery_thresholds")
     private val KEY_LAST_NOTIFIED_THRESHOLD = intPreferencesKey("last_notified_threshold")
     private val KEY_LAST_NOTIFIED_HIGH_THRESHOLD = intPreferencesKey("last_notified_high_threshold")
     private val KEY_LAST_CHECK_TIMESTAMP_MS = longPreferencesKey("last_check_timestamp_ms")
@@ -36,6 +40,7 @@ object WearPreferences {
             WearState(
                 monitoringEnabled = prefs[KEY_MONITORING_ENABLED] ?: true,
                 highChargeAlertEnabled = prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] ?: true,
+                lowBatteryThresholds = AlertProtocol.decodeThresholds(prefs[KEY_LOW_BATTERY_THRESHOLDS]),
                 lastNotifiedThreshold = prefs[KEY_LAST_NOTIFIED_THRESHOLD],
                 lastNotifiedHighThreshold = prefs[KEY_LAST_NOTIFIED_HIGH_THRESHOLD],
                 lastCheckTimestampMs = prefs[KEY_LAST_CHECK_TIMESTAMP_MS],
@@ -56,6 +61,12 @@ object WearPreferences {
             if (!enabled) {
                 prefs.remove(KEY_LAST_NOTIFIED_HIGH_THRESHOLD)
             }
+        }
+    }
+
+    suspend fun setLowBatteryThresholds(context: Context, thresholds: List<Int>) {
+        context.wearDataStore.edit { prefs ->
+            prefs[KEY_LOW_BATTERY_THRESHOLDS] = AlertProtocol.encodeThresholds(thresholds)
         }
     }
 
