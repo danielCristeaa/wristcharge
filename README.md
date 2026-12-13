@@ -88,6 +88,36 @@ Both APKs are built with the same local debug keystore so they pair automaticall
 
 ---
 
+## Release Builds & Play Store Signing
+
+Both `:mobile` and `:wear` share the same `applicationId` and **must be signed with the exact same upload keystore** so Wearable Data Layer messaging works in production. Release builds also enable R8 code and resource shrinking and derive distinct Play-safe `versionCode`s from `WRISTCHARGE_VERSION_CODE` and `WRISTCHARGE_VERSION_NAME` in `gradle.properties` (`mobile = base * 10 + 1`, `wear = base * 10 + 2`).
+
+1. **Generate a single upload keystore** (PKCS12 `.jks`, RSA 2048, 10000-day validity):
+   ```bash
+   keytool -genkeypair -v \
+     -keystore wristcharge-upload.jks \
+     -storetype PKCS12 \
+     -keyalg RSA \
+     -keysize 2048 \
+     -validity 10000 \
+     -alias upload
+   ```
+   Back up `wristcharge-upload.jks` and its passwords in a password manager (if lost, Play App Signing recovery requires Google support). Never commit `.jks` or `keystore.properties` to git.
+
+2. **Configure signing credentials** by copying `keystore.properties.example` to `keystore.properties` (gitignored) and filling in your keystore path, alias, and passwords (or set `WRISTCHARGE_STORE_FILE`, `WRISTCHARGE_STORE_PASSWORD`, `WRISTCHARGE_KEY_ALIAS`, and `WRISTCHARGE_KEY_PASSWORD` as environment variables).
+
+3. **Build both Play Store `.aab` bundles:**
+   ```bash
+   ./gradlew :mobile:bundleRelease :wear:bundleRelease
+   ```
+   Generated bundles:
+   - `mobile/build/outputs/bundle/release/mobile-release.aab`
+   - `wear/build/outputs/bundle/release/wear-release.aab`
+
+4. **Smoke-test before uploading:** Build signed release APKs (`./gradlew :mobile:assembleRelease :wear:assembleRelease`) and install them on your paired phone and watch to verify alerts and R8-shrunk code end-to-end before publishing to Google Play Console.
+
+---
+
 ## Troubleshooting
 
 - **Delayed alerts on Samsung One UI:** Samsung's battery optimization may put companion apps into Deep Sleep. In the WristCharge phone app, tap **Open App Info → Battery → Unrestricted**.

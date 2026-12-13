@@ -1,6 +1,50 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+}
+
+val appVersionName = project.findProperty("WRISTCHARGE_VERSION_NAME") as String
+val baseVersionCode = (project.findProperty("WRISTCHARGE_VERSION_CODE") as String).toInt()
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun releaseSigningValue(propertyKey: String, envKey: String): String? =
+    keystoreProperties.getProperty(propertyKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = releaseSigningValue("storeFile", "WRISTCHARGE_STORE_FILE")
+val releaseStorePassword = releaseSigningValue("storePassword", "WRISTCHARGE_STORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "WRISTCHARGE_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "WRISTCHARGE_KEY_PASSWORD")
+
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+    taskName.contains("Release", ignoreCase = true)
+}
+
+if (isReleaseTaskRequested) {
+    if (!hasReleaseSigning) {
+        throw GradleException(
+            "Release signing is not configured. Create keystore.properties at the repo root " +
+                "(see keystore.properties.example) or set WRISTCHARGE_STORE_FILE, " +
+                "WRISTCHARGE_STORE_PASSWORD, WRISTCHARGE_KEY_ALIAS, and WRISTCHARGE_KEY_PASSWORD."
+        )
+    }
+    val resolvedStoreFile = rootProject.file(releaseStoreFilePath!!)
+    if (!resolvedStoreFile.isFile) {
+        throw GradleException("Release keystore file not found: ${resolvedStoreFile.absolutePath}")
+    }
 }
 
 android {
@@ -11,13 +55,32 @@ android {
         applicationId = "io.github.danielcristeaa.wristcharge"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = baseVersionCode * 10 + 2
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
