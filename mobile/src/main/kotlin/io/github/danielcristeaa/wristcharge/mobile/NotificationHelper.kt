@@ -54,9 +54,14 @@ object NotificationHelper {
     ): NotificationContent {
         val label = watchName?.takeIf { it.isNotBlank() } ?: "Watch"
         return when {
-            payload.isTest -> NotificationContent(
+            payload.type == AlertProtocol.AlertType.TEST -> NotificationContent(
                 title = "WristCharge Test Alert",
                 body = "Connection verified! $label battery is currently at ${payload.currentPercent}%.",
+                showSnoozeActions = false,
+            )
+            payload.type == AlertProtocol.AlertType.HIGH_CHARGE -> NotificationContent(
+                title = "$label Charged (${payload.triggeredThreshold}%)",
+                body = "$label battery is at ${payload.currentPercent}%. Unplug to protect battery health.",
                 showSnoozeActions = false,
             )
             isReminder -> NotificationContent(

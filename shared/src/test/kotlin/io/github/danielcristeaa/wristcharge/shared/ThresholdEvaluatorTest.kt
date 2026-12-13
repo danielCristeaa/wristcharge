@@ -115,4 +115,122 @@ class ThresholdEvaluatorTest {
         assertNull(empty.alertThreshold)
         assertNull(empty.newLastNotifiedThreshold)
     }
+
+    @Test
+    fun `high charge charging sequence triggers 80 once and stays silent up to 100`() {
+        val at70 = ThresholdEvaluator.evaluateHighCharge(70, isCharging = true, lastNotifiedHighThreshold = null)
+        assertNull(at70.alertThreshold)
+        assertNull(at70.newLastNotifiedThreshold)
+
+        val at80 = ThresholdEvaluator.evaluateHighCharge(80, isCharging = true, lastNotifiedHighThreshold = at70.newLastNotifiedThreshold)
+        assertEquals(80, at80.alertThreshold)
+        assertEquals(80, at80.newLastNotifiedThreshold)
+
+        val at85 = ThresholdEvaluator.evaluateHighCharge(85, isCharging = true, lastNotifiedHighThreshold = at80.newLastNotifiedThreshold)
+        assertNull(at85.alertThreshold)
+        assertEquals(80, at85.newLastNotifiedThreshold)
+
+        val at100 = ThresholdEvaluator.evaluateHighCharge(100, isCharging = true, lastNotifiedHighThreshold = at85.newLastNotifiedThreshold)
+        assertNull(at100.alertThreshold)
+        assertEquals(80, at100.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge off charger never triggers`() {
+        val at80 = ThresholdEvaluator.evaluateHighCharge(80, isCharging = false, lastNotifiedHighThreshold = null)
+        assertNull(at80.alertThreshold)
+        assertNull(at80.newLastNotifiedThreshold)
+
+        val at90 = ThresholdEvaluator.evaluateHighCharge(90, isCharging = false, lastNotifiedHighThreshold = null)
+        assertNull(at90.alertThreshold)
+        assertNull(at90.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge brief disconnect within hysteresis stays silent`() {
+        val at80 = ThresholdEvaluator.evaluateHighCharge(80, isCharging = true, lastNotifiedHighThreshold = null)
+        assertEquals(80, at80.alertThreshold)
+        assertEquals(80, at80.newLastNotifiedThreshold)
+
+        val unplug82 = ThresholdEvaluator.evaluateHighCharge(82, isCharging = false, lastNotifiedHighThreshold = at80.newLastNotifiedThreshold)
+        assertNull(unplug82.alertThreshold)
+        assertEquals(80, unplug82.newLastNotifiedThreshold)
+
+        val drain78 = ThresholdEvaluator.evaluateHighCharge(78, isCharging = false, lastNotifiedHighThreshold = unplug82.newLastNotifiedThreshold)
+        assertNull(drain78.alertThreshold)
+        assertEquals(80, drain78.newLastNotifiedThreshold)
+
+        val replug80 = ThresholdEvaluator.evaluateHighCharge(80, isCharging = true, lastNotifiedHighThreshold = drain78.newLastNotifiedThreshold)
+        assertNull(replug80.alertThreshold)
+        assertEquals(80, replug80.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge hysteresis recovery at 75 resets so charging to 80 re-alerts`() {
+        val at75 = ThresholdEvaluator.evaluateHighCharge(75, isCharging = false, lastNotifiedHighThreshold = 80)
+        assertNull(at75.alertThreshold)
+        assertNull(at75.newLastNotifiedThreshold)
+
+        val backAt80 = ThresholdEvaluator.evaluateHighCharge(80, isCharging = true, lastNotifiedHighThreshold = at75.newLastNotifiedThreshold)
+        assertEquals(80, backAt80.alertThreshold)
+        assertEquals(80, backAt80.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge starting already above 80 triggers 80`() {
+        val at90 = ThresholdEvaluator.evaluateHighCharge(90, isCharging = true, lastNotifiedHighThreshold = null)
+        assertEquals(80, at90.alertThreshold)
+        assertEquals(80, at90.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge custom multi-threshold list emits highest crossed and resets on drain`() {
+        val jumpTo100 = ThresholdEvaluator.evaluateHighCharge(
+            currentPercent = 100,
+            isCharging = true,
+            lastNotifiedHighThreshold = null,
+            thresholds = listOf(80, 100),
+        )
+        assertEquals(100, jumpTo100.alertThreshold)
+        assertEquals(100, jumpTo100.newLastNotifiedThreshold)
+
+        val drainTo90 = ThresholdEvaluator.evaluateHighCharge(
+            currentPercent = 90,
+            isCharging = false,
+            lastNotifiedHighThreshold = jumpTo100.newLastNotifiedThreshold,
+            thresholds = listOf(80, 100),
+        )
+        assertNull(drainTo90.alertThreshold)
+        assertEquals(80, drainTo90.newLastNotifiedThreshold)
+
+        val chargeAt92 = ThresholdEvaluator.evaluateHighCharge(
+            currentPercent = 92,
+            isCharging = true,
+            lastNotifiedHighThreshold = drainTo90.newLastNotifiedThreshold,
+            thresholds = listOf(80, 100),
+        )
+        assertNull(chargeAt92.alertThreshold)
+        assertEquals(80, chargeAt92.newLastNotifiedThreshold)
+
+        val chargeAt100 = ThresholdEvaluator.evaluateHighCharge(
+            currentPercent = 100,
+            isCharging = true,
+            lastNotifiedHighThreshold = chargeAt92.newLastNotifiedThreshold,
+            thresholds = listOf(80, 100),
+        )
+        assertEquals(100, chargeAt100.alertThreshold)
+        assertEquals(100, chargeAt100.newLastNotifiedThreshold)
+    }
+
+    @Test
+    fun `high charge empty thresholds returns null`() {
+        val empty = ThresholdEvaluator.evaluateHighCharge(
+            currentPercent = 85,
+            isCharging = true,
+            lastNotifiedHighThreshold = null,
+            thresholds = emptyList(),
+        )
+        assertNull(empty.alertThreshold)
+        assertNull(empty.newLastNotifiedThreshold)
+    }
 }

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -27,6 +28,8 @@ data class MobileState(
     val lastAlertPercent: Int? = null,
     val lastAlertThreshold: Int? = null,
     val lastAlertIsTest: Boolean = false,
+    val lastAlertType: AlertProtocol.AlertType = AlertProtocol.AlertType.LOW_BATTERY,
+    val highChargeAlertEnabled: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
 )
 
@@ -35,6 +38,8 @@ object MobilePreferences {
     private val KEY_LAST_ALERT_PERCENT = intPreferencesKey("last_alert_percent")
     private val KEY_LAST_ALERT_THRESHOLD = intPreferencesKey("last_alert_threshold")
     private val KEY_LAST_ALERT_IS_TEST = booleanPreferencesKey("last_alert_is_test")
+    private val KEY_LAST_ALERT_TYPE = stringPreferencesKey("last_alert_type")
+    private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
     private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
 
     fun stateFlow(context: Context): Flow<MobileState> =
@@ -42,12 +47,22 @@ object MobilePreferences {
             val themeMode = prefs[KEY_THEME_MODE]
                 ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
                 ?: ThemeMode.SYSTEM
+            val lastAlertIsTest = prefs[KEY_LAST_ALERT_IS_TEST] ?: false
+            val lastAlertType = prefs[KEY_LAST_ALERT_TYPE]
+                ?.let { raw -> runCatching { AlertProtocol.AlertType.valueOf(raw) }.getOrNull() }
+                ?: if (lastAlertIsTest) {
+                    AlertProtocol.AlertType.TEST
+                } else {
+                    AlertProtocol.AlertType.LOW_BATTERY
+                }
 
             MobileState(
                 lastAlertTimestampMs = prefs[KEY_LAST_ALERT_TIMESTAMP_MS],
                 lastAlertPercent = prefs[KEY_LAST_ALERT_PERCENT],
                 lastAlertThreshold = prefs[KEY_LAST_ALERT_THRESHOLD],
-                lastAlertIsTest = prefs[KEY_LAST_ALERT_IS_TEST] ?: false,
+                lastAlertIsTest = lastAlertIsTest,
+                lastAlertType = lastAlertType,
+                highChargeAlertEnabled = prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] ?: true,
                 themeMode = themeMode,
             )
         }
@@ -58,18 +73,30 @@ object MobilePreferences {
         }
     }
 
+    suspend fun setHighChargeAlertEnabled(context: Context, enabled: Boolean) {
+        context.mobileDataStore.edit { prefs ->
+            prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
+        }
+    }
+
     suspend fun recordAlert(
         context: Context,
         timestampMs: Long,
         currentPercent: Int,
         triggeredThreshold: Int,
         isTest: Boolean,
+        alertType: AlertProtocol.AlertType = if (isTest) {
+            AlertProtocol.AlertType.TEST
+        } else {
+            AlertProtocol.AlertType.LOW_BATTERY
+        },
     ) {
         context.mobileDataStore.edit { prefs ->
             prefs[KEY_LAST_ALERT_TIMESTAMP_MS] = timestampMs
             prefs[KEY_LAST_ALERT_PERCENT] = currentPercent
             prefs[KEY_LAST_ALERT_THRESHOLD] = triggeredThreshold
             prefs[KEY_LAST_ALERT_IS_TEST] = isTest
+            prefs[KEY_LAST_ALERT_TYPE] = alertType.name
         }
     }
 }

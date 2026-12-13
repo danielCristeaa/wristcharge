@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
+import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.DateFormat
@@ -212,7 +216,11 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                             DateFormat.MEDIUM,
                             DateFormat.SHORT,
                         ).format(Date(ts))
-                        val kind = if (mobileState.lastAlertIsTest) "Test Alert" else "Threshold ${mobileState.lastAlertThreshold}%"
+                        val kind = when (mobileState.lastAlertType) {
+                            AlertProtocol.AlertType.TEST -> "Test Alert"
+                            AlertProtocol.AlertType.HIGH_CHARGE -> "Charged ${mobileState.lastAlertThreshold}%"
+                            AlertProtocol.AlertType.LOW_BATTERY -> "Threshold ${mobileState.lastAlertThreshold}%"
+                        }
                         Text(
                             text = "$kind · Watch at ${mobileState.lastAlertPercent}%",
                             style = MaterialTheme.typography.bodyMedium,
@@ -220,6 +228,47 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                         Text(
                             text = formatted,
                             style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Alerts",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "80% Charge Alert",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = "Notify when watch reaches 80% while charging",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Switch(
+                            checked = mobileState.highChargeAlertEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch {
+                                    MobilePreferences.setHighChargeAlertEnabled(context, enabled)
+                                    runCatching {
+                                        MobileSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                                    }
+                                }
+                            },
                         )
                     }
                 }

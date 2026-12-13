@@ -22,42 +22,82 @@ class BatteryCheckWorker(
         }
 
         val battery = BatteryReader.read(applicationContext)
-        val evaluation = ThresholdEvaluator.evaluate(
+        val lowEvaluation = ThresholdEvaluator.evaluate(
             currentPercent = battery.percent,
             isCharging = battery.isCharging,
             lastNotifiedThreshold = state.lastNotifiedThreshold,
         )
-
-        val now = System.currentTimeMillis()
-        val triggered = evaluation.alertThreshold
-
-        if (triggered != null) {
-            val sentCount = try {
-                WearMessageSender.sendAlert(
-                    context = applicationContext,
-                    path = AlertProtocol.PATH_BATTERY_ALERT,
-                    currentPercent = battery.percent,
-                    triggeredThreshold = triggered,
-                )
-            } catch (_: Exception) {
-                0
-            }
-
-            // Do not advance lastNotifiedThreshold if the phone wasn't reachable so we retry on the next run.
-            WearPreferences.updateCheckResult(
-                context = applicationContext,
-                lastNotifiedThreshold = evaluation.newLastNotifiedThreshold,
-                checkTimestampMs = now,
-                updateThreshold = sentCount > 0,
+        val highEvaluation = if (state.highChargeAlertEnabled) {
+            ThresholdEvaluator.evaluateHighCharge(
+                currentPercent = battery.percent,
+                isCharging = battery.isCharging,
+                lastNotifiedHighThreshold = state.lastNotifiedHighThreshold,
             )
         } else {
-            val thresholdChanged = evaluation.newLastNotifiedThreshold != state.lastNotifiedThreshold
-            WearPreferences.updateCheckResult(
-                context = applicationContext,
-                lastNotifiedThreshold = evaluation.newLastNotifiedThreshold,
-                checkTimestampMs = now,
-                updateThreshold = thresholdChanged,
+            ThresholdEvaluator.EvaluationResult(
+                alertThreshold = null,
+                newLastNotifiedThreshold = null,
             )
+        }
+
+        val now = System.currentTimeMillis()
+        val lowTriggered = lowEvaluation.alertThreshold
+        val highTriggered = highEvaluation.alertThreshold
+        val lowChanged = lowEvaluation.newLastNotifiedThreshold != state.lastNotifiedThreshold
+        val highChanged = highEvaluation.newLastNotifiedThreshold != state.lastNotifiedHighThreshold
+
+        suspend fun sendAlertBestEffort(path: String, threshold: Int): Int = try {
+            WearMessageSender.sendAlert(
+                context = applicationContext,
+                path = path,
+                currentPercent = battery.percent,
+                triggeredThreshold = threshold,
+            )
+        } catch (_: Exception) {
+            0
+        }
+
+        when {
+            lowTriggered != null -> {
+                val sentCount = sendAlertBestEffort(
+                    path = AlertProtocol.PATH_BATTERY_ALERT,
+                    threshold = lowTriggered,
+                )
+                // Do not advance lastNotifiedThreshold if the phone wasn't reachable so we retry on the next run.
+                WearPreferences.updateCheckResult(
+                    context = applicationContext,
+                    lastNotifiedThreshold = lowEvaluation.newLastNotifiedThreshold,
+                    checkTimestampMs = now,
+                    updateThreshold = sentCount > 0,
+                    lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
+                    updateHighThreshold = highChanged,
+                )
+            }
+            highTriggered != null -> {
+                val sentCount = sendAlertBestEffort(
+                    path = AlertProtocol.PATH_HIGH_CHARGE_ALERT,
+                    threshold = highTriggered,
+                )
+                // Do not advance lastNotifiedHighThreshold if the phone wasn't reachable so we retry on the next run.
+                WearPreferences.updateCheckResult(
+                    context = applicationContext,
+                    lastNotifiedThreshold = lowEvaluation.newLastNotifiedThreshold,
+                    checkTimestampMs = now,
+                    updateThreshold = lowChanged,
+                    lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
+                    updateHighThreshold = sentCount > 0,
+                )
+            }
+            else -> {
+                WearPreferences.updateCheckResult(
+                    context = applicationContext,
+                    lastNotifiedThreshold = lowEvaluation.newLastNotifiedThreshold,
+                    checkTimestampMs = now,
+                    updateThreshold = lowChanged,
+                    lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
+                    updateHighThreshold = highChanged,
+                )
+            }
         }
 
         return Result.success()

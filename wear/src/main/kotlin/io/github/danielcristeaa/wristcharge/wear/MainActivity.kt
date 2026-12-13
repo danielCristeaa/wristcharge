@@ -117,6 +117,35 @@ private fun WearHomeScreen() {
                 }
 
                 item {
+                    SwitchButton(
+                        checked = wearState.highChargeAlertEnabled,
+                        enabled = wearState.monitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                WearPreferences.setHighChargeAlertEnabled(context, enabled)
+                                runCatching {
+                                    WearSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                                }
+                            }
+                        },
+                        label = { Text("80% Charge Alert") },
+                        secondaryLabel = {
+                            Text(
+                                when {
+                                    !wearState.monitoringEnabled -> "Monitoring paused"
+                                    wearState.highChargeAlertEnabled -> "On while charging"
+                                    else -> "Off"
+                                },
+                            )
+                        },
+                        transformation = SurfaceTransformation(transformationSpec),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec),
+                    )
+                }
+
+                item {
                     Button(
                         enabled = !sending,
                         onClick = {

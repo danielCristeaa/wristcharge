@@ -126,4 +126,40 @@ class SnoozeReminderTest {
         assertEquals("Watch battery is at 20%. Time to charge.", content.body)
         assertTrue(content.showSnoozeActions)
     }
+
+    @Test
+    fun `buildNotificationContent formats high charge alert without snooze actions`() {
+        val content = NotificationHelper.buildNotificationContent(
+            payload = AlertProtocol.BatteryAlertPayload(
+                currentPercent = 82,
+                triggeredThreshold = 80,
+                isTest = false,
+                type = AlertProtocol.AlertType.HIGH_CHARGE,
+            ),
+            watchName = null,
+            isReminder = false,
+        )
+
+        assertEquals("Watch Charged (80%)", content.title)
+        assertEquals("Watch battery is at 82%. Unplug to protect battery health.", content.body)
+        assertFalse(content.showSnoozeActions)
+    }
+
+    @Test
+    fun `buildNotificationContent formats high charge alert with watch name`() {
+        val content = NotificationHelper.buildNotificationContent(
+            payload = AlertProtocol.BatteryAlertPayload(
+                currentPercent = 80,
+                triggeredThreshold = 80,
+                isTest = false,
+                type = AlertProtocol.AlertType.HIGH_CHARGE,
+            ),
+            watchName = "Galaxy Watch",
+            isReminder = false,
+        )
+
+        assertEquals("Galaxy Watch Charged (80%)", content.title)
+        assertEquals("Galaxy Watch battery is at 80%. Unplug to protect battery health.", content.body)
+        assertFalse(content.showSnoozeActions)
+    }
 }

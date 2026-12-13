@@ -16,6 +16,7 @@ class AlertProtocolTest {
                 currentPercent = 28,
                 triggeredThreshold = 30,
                 isTest = false,
+                type = AlertProtocol.AlertType.LOW_BATTERY,
             ),
             decoded,
         )
@@ -31,6 +32,23 @@ class AlertProtocolTest {
                 currentPercent = 82,
                 triggeredThreshold = 50,
                 isTest = true,
+                type = AlertProtocol.AlertType.TEST,
+            ),
+            decoded,
+        )
+    }
+
+    @Test
+    fun `decode propagates high charge alert type`() {
+        val encoded = AlertProtocol.encodePayload(currentPercent = 82, triggeredThreshold = 80)
+        val decoded = AlertProtocol.decodePayload(encoded, type = AlertProtocol.AlertType.HIGH_CHARGE)
+
+        assertEquals(
+            AlertProtocol.BatteryAlertPayload(
+                currentPercent = 82,
+                triggeredThreshold = 80,
+                isTest = false,
+                type = AlertProtocol.AlertType.HIGH_CHARGE,
             ),
             decoded,
         )
