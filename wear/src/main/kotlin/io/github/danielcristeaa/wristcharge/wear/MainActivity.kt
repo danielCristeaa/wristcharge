@@ -22,6 +22,7 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -160,6 +161,7 @@ private fun WearHomeScreen() {
                 item {
                     Button(
                         enabled = !sending,
+                        colors = ButtonDefaults.filledTonalButtonColors(),
                         onClick = {
                             sending = true
                             testStatus = "Sending…"
@@ -174,12 +176,12 @@ private fun WearHomeScreen() {
                                             ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
                                     )
                                     if (sentCount > 0) {
-                                        "Sent to phone ($sentCount)"
+                                        "Sent to phone"
                                     } else {
                                         "No phone connected"
                                     }
-                                } catch (e: Exception) {
-                                    "Failed: ${e.message ?: "error"}"
+                                } catch (_: Exception) {
+                                    "Couldn't reach phone"
                                 } finally {
                                     sending = false
                                 }
