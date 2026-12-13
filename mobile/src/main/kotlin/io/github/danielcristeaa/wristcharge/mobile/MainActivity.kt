@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -118,6 +119,7 @@ private fun MobileHomeScreen(mobileState: MobileState) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionsHealth = PermissionsHealthChecker.check(context)
+                NotificationHelper.ensureChannel(context)
                 scope.launch { refreshNodes() }
             }
         }
@@ -266,6 +268,55 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                                     MobilePreferences.setHighChargeAlertEnabled(context, enabled)
                                     runCatching {
                                         MobileSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "Bypass DND for critical alerts (≤ ${NotificationHelper.CRITICAL_THRESHOLD_PERCENT}%)",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            val missingDndAccess =
+                                mobileState.criticalDndBypassEnabled && !permissionsHealth.dndAccessGranted
+                            Text(
+                                text = if (missingDndAccess) {
+                                    "Requires Do Not Disturb access — using normal alerts until granted"
+                                } else {
+                                    "Break through Do Not Disturb when watch battery is critically low"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (missingDndAccess) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        Switch(
+                            checked = mobileState.criticalDndBypassEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch {
+                                    MobilePreferences.setCriticalDndBypassEnabled(context, enabled)
+                                }
+                                if (enabled) {
+                                    if (permissionsHealth.dndAccessGranted) {
+                                        NotificationHelper.ensureChannel(context)
+                                    } else {
+                                        PermissionsDeepLinks.openDndAccessSettings(context)
                                     }
                                 }
                             },

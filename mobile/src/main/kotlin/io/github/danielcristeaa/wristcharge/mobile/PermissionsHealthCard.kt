@@ -112,9 +112,9 @@ fun PermissionsHealthCard(
             PermissionHealthRow(
                 title = "Do Not Disturb · Optional",
                 description = if (health.dndAccessGranted) {
-                    "Granted — ready for future DND-bypass alerts."
+                    "Granted — critical alerts (≤ ${NotificationHelper.CRITICAL_THRESHOLD_PERCENT}%) can bypass Do Not Disturb."
                 } else {
-                    "Not granted — optional, prepares for future DND-bypass alerts."
+                    "Not granted — optional, required for critical alerts (≤ ${NotificationHelper.CRITICAL_THRESHOLD_PERCENT}%) to bypass Do Not Disturb."
                 },
                 actionLabel = "Settings",
                 actionStyle = HealthActionStyle.OUTLINED,

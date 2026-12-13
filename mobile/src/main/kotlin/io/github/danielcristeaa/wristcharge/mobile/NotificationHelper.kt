@@ -16,22 +16,53 @@ import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 
 object NotificationHelper {
     const val CHANNEL_ID = "watch_battery_alerts"
+    const val CRITICAL_CHANNEL_ID = "watch_battery_critical"
+    const val CRITICAL_THRESHOLD_PERCENT = 15
     private const val NOTIFICATION_ID_ALERT = 1001
     private const val NOTIFICATION_ID_TEST = 1002
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Watch Battery Alerts",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "Local battery threshold alerts from your paired Wear OS watch."
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Watch Battery Alerts",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Local battery threshold alerts from your paired Wear OS watch."
+            }
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
+
+        if (manager.isNotificationPolicyAccessGranted &&
+            manager.getNotificationChannel(CRITICAL_CHANNEL_ID) == null
+        ) {
+            val criticalChannel = NotificationChannel(
+                CRITICAL_CHANNEL_ID,
+                "Watch Critical Battery Alerts",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Critical watch battery alerts (15% or lower) that can bypass Do Not Disturb."
+                setBypassDnd(true)
+            }
+            manager.createNotificationChannel(criticalChannel)
+        }
     }
+
+    fun isCriticalAlert(payload: AlertProtocol.BatteryAlertPayload): Boolean =
+        payload.type == AlertProtocol.AlertType.LOW_BATTERY &&
+            payload.triggeredThreshold <= CRITICAL_THRESHOLD_PERCENT
+
+    fun resolveChannelId(
+        payload: AlertProtocol.BatteryAlertPayload,
+        bypassDndEnabled: Boolean,
+        dndAccessGranted: Boolean,
+    ): String =
+        if (isCriticalAlert(payload) && bypassDndEnabled && dndAccessGranted) {
+            CRITICAL_CHANNEL_ID
+        } else {
+            CHANNEL_ID
+        }
 
     fun hasNotificationPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -82,9 +113,17 @@ object NotificationHelper {
         payload: AlertProtocol.BatteryAlertPayload,
         watchName: String? = null,
         isReminder: Boolean = false,
+        bypassDndEnabled: Boolean = false,
     ) {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return
+
+        val dndAccessGranted = PermissionsHealthChecker.isNotificationPolicyAccessGranted(context)
+        val channelId = resolveChannelId(
+            payload = payload,
+            bypassDndEnabled = bypassDndEnabled,
+            dndAccessGranted = dndAccessGranted,
+        )
 
         val content = buildNotificationContent(
             payload = payload,
@@ -102,12 +141,18 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_watch_battery)
             .setContentTitle(content.title)
             .setContentText(content.body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setCategory(
+                if (channelId == CRITICAL_CHANNEL_ID) {
+                    NotificationCompat.CATEGORY_ALARM
+                } else {
+                    NotificationCompat.CATEGORY_STATUS
+                },
+            )
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 

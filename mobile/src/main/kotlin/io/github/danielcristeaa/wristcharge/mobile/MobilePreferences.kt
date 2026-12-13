@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.mobileDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -30,6 +31,7 @@ data class MobileState(
     val lastAlertIsTest: Boolean = false,
     val lastAlertType: AlertProtocol.AlertType = AlertProtocol.AlertType.LOW_BATTERY,
     val highChargeAlertEnabled: Boolean = true,
+    val criticalDndBypassEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
 )
 
@@ -40,6 +42,7 @@ object MobilePreferences {
     private val KEY_LAST_ALERT_IS_TEST = booleanPreferencesKey("last_alert_is_test")
     private val KEY_LAST_ALERT_TYPE = stringPreferencesKey("last_alert_type")
     private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
+    private val KEY_CRITICAL_DND_BYPASS_ENABLED = booleanPreferencesKey("critical_dnd_bypass_enabled")
     private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
 
     fun stateFlow(context: Context): Flow<MobileState> =
@@ -63,6 +66,7 @@ object MobilePreferences {
                 lastAlertIsTest = lastAlertIsTest,
                 lastAlertType = lastAlertType,
                 highChargeAlertEnabled = prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] ?: true,
+                criticalDndBypassEnabled = prefs[KEY_CRITICAL_DND_BYPASS_ENABLED] ?: false,
                 themeMode = themeMode,
             )
         }
@@ -78,6 +82,17 @@ object MobilePreferences {
             prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
         }
     }
+
+    suspend fun setCriticalDndBypassEnabled(context: Context, enabled: Boolean) {
+        context.mobileDataStore.edit { prefs ->
+            prefs[KEY_CRITICAL_DND_BYPASS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun isCriticalDndBypassEnabled(context: Context): Boolean =
+        context.mobileDataStore.data
+            .map { prefs -> prefs[KEY_CRITICAL_DND_BYPASS_ENABLED] ?: false }
+            .first()
 
     suspend fun recordAlert(
         context: Context,

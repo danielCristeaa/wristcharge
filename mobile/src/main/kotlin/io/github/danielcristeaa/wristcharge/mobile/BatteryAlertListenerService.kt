@@ -50,10 +50,15 @@ class BatteryAlertListenerService : WearableListenerService() {
         if (alertType != AlertProtocol.AlertType.TEST) {
             SnoozeScheduler.cancel(applicationContext)
         }
-        NotificationHelper.showBatteryAlert(applicationContext, payload)
 
         val timestampMs = System.currentTimeMillis()
         serviceScope.launch {
+            val bypassDndEnabled = MobilePreferences.isCriticalDndBypassEnabled(applicationContext)
+            NotificationHelper.showBatteryAlert(
+                context = applicationContext,
+                payload = payload,
+                bypassDndEnabled = bypassDndEnabled,
+            )
             MobilePreferences.recordAlert(
                 context = applicationContext,
                 timestampMs = timestampMs,
