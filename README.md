@@ -125,6 +125,12 @@ Both `:mobile` and `:wear` share the same `applicationId` and **must be signed w
 
 ---
 
+## Privacy Policy
+
+WristCharge collects zero personal data and transmits nothing off-device. See the [Privacy Policy](https://danielcristeaa.github.io/wristcharge/privacy-policy.html) (source in [`docs/privacy-policy.html`](docs/privacy-policy.html)).
+
+---
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
