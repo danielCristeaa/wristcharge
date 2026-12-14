@@ -29,11 +29,23 @@ val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
-    taskName.contains("Release", ignoreCase = true)
+val releasePackagingTaskPrefixes = listOf(
+    "assemble",
+    "bundle",
+    "package",
+    "sign",
+    "install",
+    "publish",
+)
+val isReleaseSigningRequired = gradle.startParameter.taskNames.any { taskName ->
+    val simpleName = taskName.substringAfterLast(':')
+    simpleName.contains("Release", ignoreCase = true) &&
+        releasePackagingTaskPrefixes.any { prefix ->
+            simpleName.startsWith(prefix, ignoreCase = true)
+        }
 }
 
-if (isReleaseTaskRequested) {
+if (isReleaseSigningRequired) {
     if (!hasReleaseSigning) {
         throw GradleException(
             "Release signing is not configured. Create keystore.properties at the repo root " +

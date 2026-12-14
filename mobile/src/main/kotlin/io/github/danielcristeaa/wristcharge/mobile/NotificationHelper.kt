@@ -175,7 +175,11 @@ object NotificationHelper {
         }
 
         val id = if (payload.isTest) NOTIFICATION_ID_TEST else NOTIFICATION_ID_ALERT
-        NotificationManagerCompat.from(context).notify(id, builder.build())
+        try {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked at runtime.
+        }
     }
 
     fun cancelBatteryAlert(context: Context) {

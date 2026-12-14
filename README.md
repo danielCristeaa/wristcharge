@@ -1,10 +1,16 @@
 # WristCharge
 
-**WristCharge** is an open-source, privacy-first Android + Wear OS companion app that monitors your Wear OS watch battery level and sends local notifications to your paired Android phone when the battery drops below configurable thresholds (MVP defaults: **50%**, **30%**, and **15%**).
+**WristCharge** is an open-source, privacy-first Android + Wear OS companion app that monitors your Wear OS watch battery level and sends local notifications to your paired Android phone when the battery drops below configurable thresholds (defaults: **50%**, **30%**, and **15%**) or reaches **80%** while charging.
 
-- **100% Local:** Zero analytics, zero cloud/backend, zero tracking. Alerts travel directly between watch and phone over Google's Wearable Data Layer API.
-- **Battery-Friendly:** Watch checks run every 15 minutes via `WorkManager` (no persistent foreground service on the watch, and no wake-lock on the phone—Android wakes `WearableListenerService` on demand).
+- **100% Local:** Zero analytics, zero cloud/backend, zero tracking. Alerts and settings travel directly between watch and phone over Google's Wearable Data Layer API (`CapabilityClient`, `MessageClient`, and `DataClient`), with `allowBackup="false"`.
+- **Configurable Alerts & Snooze:** Customize low-battery thresholds on the phone, enable the **80% Charge Alert** to protect battery health, snooze low-battery alerts for **30m** or **1h** (automatically cancelled once charging starts), and optionally enable **Critical DND Bypass (≤ 15%)**.
+- **Battery-Friendly & Expected Latency:** Watch checks run every 15 minutes via `WorkManager` while on battery (no persistent foreground service on the watch; Android wakes `WearableListenerService` on the phone on demand). Because `WorkManager` enforces a 15-minute minimum periodic interval and Wear OS Doze can defer background work, low-battery alerts may arrive up to ~15 minutes (or longer under Doze) after crossing a threshold. While charging below 80% with the high-charge alert enabled, the watch schedules 3-minute follow-up checks so the 80% alert arrives promptly.
 - **Hysteresis Protection:** Includes a 5% recovery buffer and charging reset so small 1–2% battery fluctuations never spam duplicate alerts.
+
+### Where Settings Live
+- **Phone (`:mobile`):** Low-battery thresholds (synced to watch), theme mode, and Critical DND Bypass (≤ 15%).
+- **Watch (`:wear`):** Battery monitoring on/off toggle.
+- **Both (`:mobile` ↔ `:wear`):** 80% Charge Alert toggle (synced bidirectionally with last-write-wins timestamps).
 
 ---
 
@@ -12,10 +18,11 @@
 
 ```mermaid
 flowchart LR
-    W["BatteryCheckWorker (:wear)\n15-min WorkManager check"] --> E["ThresholdEvaluator (:shared)\n50% / 30% / 15% + 5% hysteresis"]
-    E -->|Alert triggered| M["MessageClient (:wear)\n/battery_alert or /test_alert"]
-    M -->|Wearable Data Layer API| L["BatteryAlertListenerService (:mobile)\nWearableListenerService"]
-    L --> N["NotificationHelper (:mobile)\nHigh-priority local alert"]
+    W["BatteryCheckWorker (:wear)\n15m periodic / 3m charging"] --> E["ThresholdEvaluator (:shared)\nConfigurable low + 80% high + 5% hysteresis"]
+    E -->|CapabilityClient + MessageClient| M["Wearable Data Layer\n/battery_alert, /high_charge_alert,\n/charging_started, /test_alert"]
+    M --> L["BatteryAlertListenerService (:mobile)\nWearableListenerService"]
+    L --> N["NotificationHelper & SnoozeScheduler (:mobile)\nHigh-priority alert, DND bypass, 30m/1h snooze"]
+    S["Phone & Watch Settings UI\n/settings & /thresholds (DataClient)"] <-->|Last-write-wins sync| W
 ```
 
 | Module | Role | SDK Targets |
@@ -44,8 +51,9 @@ flowchart LR
 Ensure `JAVA_HOME` points to JDK 17+ and `ANDROID_HOME` (or `local.properties` `sdk.dir`) points to your Android SDK:
 
 ```bash
-# Run shared unit tests
-./gradlew :shared:test
+# Run unit tests across all modules (release lint also runs without signing secrets)
+./gradlew :shared:test :mobile:testDebugUnitTest :wear:testDebugUnitTest
+./gradlew :mobile:lintRelease :wear:lintRelease
 
 # Build debug APKs for both phone and watch
 ./gradlew :mobile:assembleDebug :wear:assembleDebug
