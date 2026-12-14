@@ -266,7 +266,7 @@ internal fun WearHomeContent(
                         },
                         label = {
                             Text(
-                                text = "80% Charge Alert",
+                                text = "80% Alert",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
