@@ -6,6 +6,7 @@ package io.github.danielcristeaa.wristcharge.shared
 object AlertProtocol {
     const val PATH_BATTERY_ALERT = "/battery_alert"
     const val PATH_HIGH_CHARGE_ALERT = "/high_charge_alert"
+    const val PATH_CHARGING_STARTED = "/charging_started"
     const val PATH_TEST_ALERT = "/test_alert"
     const val PATH_SETTINGS = "/settings"
     const val PATH_THRESHOLDS = "/thresholds"

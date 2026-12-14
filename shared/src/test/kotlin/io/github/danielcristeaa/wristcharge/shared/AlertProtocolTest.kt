@@ -101,4 +101,9 @@ class AlertProtocolTest {
     fun `formatThresholds formats sorted values as percentages`() {
         assertEquals("50%, 30%, 15%", AlertProtocol.formatThresholds(listOf(30, 50, 15)))
     }
+
+    @Test
+    fun `charging started path matches expected wearable message path`() {
+        assertEquals("/charging_started", AlertProtocol.PATH_CHARGING_STARTED)
+    }
 }

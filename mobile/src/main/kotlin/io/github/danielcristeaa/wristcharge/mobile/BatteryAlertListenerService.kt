@@ -36,6 +36,12 @@ class BatteryAlertListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
+        if (messageEvent.path == AlertProtocol.PATH_CHARGING_STARTED) {
+            SnoozeScheduler.cancel(applicationContext)
+            NotificationHelper.cancelBatteryAlert(applicationContext)
+            return
+        }
+
         val alertType = when (messageEvent.path) {
             AlertProtocol.PATH_BATTERY_ALERT -> AlertProtocol.AlertType.LOW_BATTERY
             AlertProtocol.PATH_HIGH_CHARGE_ALERT -> AlertProtocol.AlertType.HIGH_CHARGE

@@ -138,4 +138,91 @@ class BatteryCheckWorkerTest {
             }
         }
     }
+
+    @Test
+    fun `sends charging started when charging after a low-battery notification`() = runBlocking {
+        val sentPaths = mutableListOf<String>()
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = 30,
+            ),
+            battery = BatterySnapshot(percent = 32, isCharging = true),
+            sendAlert = { path, _, _ ->
+                sentPaths += path
+                1
+            },
+        )
+
+        assertEquals(listOf(AlertProtocol.PATH_CHARGING_STARTED), sentPaths)
+        assertEquals(50, update?.lastNotifiedThreshold)
+        assertTrue(update?.updateThreshold == true)
+    }
+
+    @Test
+    fun `sends charging started even when still below lowest threshold while charging`() = runBlocking {
+        val sentPaths = mutableListOf<String>()
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = 15,
+            ),
+            battery = BatterySnapshot(percent = 14, isCharging = true),
+            sendAlert = { path, _, _ ->
+                sentPaths += path
+                1
+            },
+        )
+
+        assertEquals(listOf(AlertProtocol.PATH_CHARGING_STARTED), sentPaths)
+        assertEquals(15, update?.lastNotifiedThreshold)
+        assertFalse(update?.updateThreshold ?: true)
+    }
+
+    @Test
+    fun `does not send charging started when no low-battery notification was active`() = runBlocking {
+        val sentPaths = mutableListOf<String>()
+        executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = null,
+            ),
+            battery = BatterySnapshot(percent = 45, isCharging = true),
+            sendAlert = { path, _, _ ->
+                sentPaths += path
+                1
+            },
+        )
+
+        assertTrue(sentPaths.isEmpty())
+    }
+
+    @Test
+    fun `sends high charge alert instead of charging started when threshold is already reached`() = runBlocking {
+        val sentPaths = mutableListOf<String>()
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = 30,
+                lastNotifiedHighThreshold = null,
+            ),
+            battery = BatterySnapshot(percent = 80, isCharging = true),
+            sendAlert = { path, _, _ ->
+                sentPaths += path
+                1
+            },
+        )
+
+        assertEquals(listOf(AlertProtocol.PATH_HIGH_CHARGE_ALERT), sentPaths)
+        assertEquals(80, update?.lastNotifiedHighThreshold)
+        assertTrue(update?.updateHighThreshold == true)
+    }
 }

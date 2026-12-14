@@ -87,6 +87,12 @@ internal suspend fun executeBatteryCheck(
             )
         }
         else -> {
+            if (battery.isCharging && state.lastNotifiedThreshold != null) {
+                sendAlertBestEffort(
+                    path = AlertProtocol.PATH_CHARGING_STARTED,
+                    threshold = 0,
+                )
+            }
             BatteryCheckUpdate(
                 lastNotifiedThreshold = lowEvaluation.newLastNotifiedThreshold,
                 updateThreshold = lowChanged,
