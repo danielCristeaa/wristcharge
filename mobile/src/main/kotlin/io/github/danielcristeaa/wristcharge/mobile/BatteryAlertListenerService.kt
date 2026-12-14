@@ -6,15 +6,10 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class BatteryAlertListenerService : WearableListenerService() {
-
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         var latestEnabled: Boolean? = null
@@ -33,7 +28,9 @@ class BatteryAlertListenerService : WearableListenerService() {
         }
 
         val enabled = latestEnabled ?: return
-        serviceScope.launch {
+        // WearableListenerService callbacks run on a Play Services background thread and must finish
+        // before returning so the bound service isn't torn down mid-flight.
+        runBlocking(Dispatchers.IO) {
             MobilePreferences.setHighChargeAlertEnabled(applicationContext, enabled)
         }
     }
@@ -52,7 +49,8 @@ class BatteryAlertListenerService : WearableListenerService() {
         }
 
         val timestampMs = System.currentTimeMillis()
-        serviceScope.launch {
+        // Complete DataStore read/write and notification posting synchronously on the listener thread.
+        runBlocking(Dispatchers.IO) {
             val bypassDndEnabled = MobilePreferences.isCriticalDndBypassEnabled(applicationContext)
             NotificationHelper.showBatteryAlert(
                 context = applicationContext,
@@ -68,10 +66,5 @@ class BatteryAlertListenerService : WearableListenerService() {
                 alertType = payload.type,
             )
         }
-    }
-
-    override fun onDestroy() {
-        serviceScope.cancel()
-        super.onDestroy()
     }
 }

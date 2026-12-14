@@ -5,15 +5,10 @@ import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class WearSettingsListenerService : WearableListenerService() {
-
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         var latestHighChargeEnabled: Boolean? = null
@@ -41,7 +36,9 @@ class WearSettingsListenerService : WearableListenerService() {
         }
 
         if (latestHighChargeEnabled == null && latestThresholds == null) return
-        serviceScope.launch {
+        // WearableListenerService callbacks run on a Play Services background thread and must finish
+        // before returning so the bound service isn't torn down mid-flight.
+        runBlocking(Dispatchers.IO) {
             latestHighChargeEnabled?.let { enabled ->
                 WearPreferences.setHighChargeAlertEnabled(applicationContext, enabled)
             }
@@ -49,10 +46,5 @@ class WearSettingsListenerService : WearableListenerService() {
                 WearPreferences.setLowBatteryThresholds(applicationContext, thresholds)
             }
         }
-    }
-
-    override fun onDestroy() {
-        serviceScope.cancel()
-        super.onDestroy()
     }
 }
