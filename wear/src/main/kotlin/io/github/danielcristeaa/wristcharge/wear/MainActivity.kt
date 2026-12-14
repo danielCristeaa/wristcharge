@@ -83,7 +83,7 @@ private fun WearHomeScreen() {
     var sending by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        battery = BatteryReader.read(context)
+        BatteryReader.read(context)?.let { battery = it }
         runCatching {
             WearSettingsSync.syncThresholdsFromDataLayer(context)
         }
@@ -120,27 +120,36 @@ private fun WearHomeScreen() {
             }
         },
         onSendTestAlert = {
-            sending = true
-            testStatus = "Sending…"
-            battery = BatteryReader.read(context)
-            scope.launch {
-                testStatus = try {
-                    val sentCount = WearMessageSender.sendAlert(
-                        context = context,
-                        path = AlertProtocol.PATH_TEST_ALERT,
-                        currentPercent = battery.percent,
-                        triggeredThreshold = wearState.lowBatteryThresholds.firstOrNull()
-                            ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
-                    )
-                    if (sentCount > 0) {
-                        "Test alert sent"
-                    } else {
-                        "No phone connected"
+            val latestBattery = BatteryReader.read(context)
+            if (latestBattery != null) {
+                battery = latestBattery
+            }
+            val activeBattery = latestBattery ?: battery
+            if (activeBattery == null) {
+                testStatus = "Battery unavailable"
+                sending = false
+            } else {
+                sending = true
+                testStatus = "Sending…"
+                scope.launch {
+                    testStatus = try {
+                        val sentCount = WearMessageSender.sendAlert(
+                            context = context,
+                            path = AlertProtocol.PATH_TEST_ALERT,
+                            currentPercent = activeBattery.percent,
+                            triggeredThreshold = wearState.lowBatteryThresholds.firstOrNull()
+                                ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
+                        )
+                        if (sentCount > 0) {
+                            "Test alert sent"
+                        } else {
+                            "No phone connected"
+                        }
+                    } catch (e: Exception) {
+                        "Failed: ${e.message ?: "error"}"
+                    } finally {
+                        sending = false
                     }
-                } catch (e: Exception) {
-                    "Failed: ${e.message ?: "error"}"
-                } finally {
-                    sending = false
                 }
             }
         },
@@ -149,7 +158,7 @@ private fun WearHomeScreen() {
 
 @Composable
 internal fun WearHomeContent(
-    battery: BatterySnapshot,
+    battery: BatterySnapshot?,
     wearState: WearState,
     testStatus: String?,
     sending: Boolean,
@@ -330,14 +339,14 @@ internal fun WearHomeContent(
 
 @Composable
 private fun BatteryHeroCard(
-    battery: BatterySnapshot,
+    battery: BatterySnapshot?,
     monitoringEnabled: Boolean,
     thresholds: List<Int>,
     metrics: WearLayoutMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val arcColor = batteryArcColor(battery.percent)
-    val clampedPercent = battery.percent.coerceIn(0, 100)
+    val clampedPercent = battery?.percent?.coerceIn(0, 100)
+    val arcColor = batteryArcColor(clampedPercent ?: 0)
     val thresholdSummary = remember(thresholds, metrics.maxVisibleThresholds) {
         formatThresholdSummary(thresholds, metrics.maxVisibleThresholds)
     }
@@ -379,7 +388,7 @@ private fun BatteryHeroCard(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
 
-            val totalProgress = totalArcSweep * (clampedPercent / 100f)
+            val totalProgress = totalArcSweep * ((clampedPercent ?: 0) / 100f)
             val rightProgress = totalProgress.coerceIn(0f, sideSweep)
             val leftProgress = (totalProgress - sideSweep).coerceIn(0f, sideSweep)
 
@@ -413,7 +422,7 @@ private fun BatteryHeroCard(
             modifier = Modifier.padding(horizontal = metrics.heroCenterHorizontalPaddingDp.dp),
         ) {
             Text(
-                text = "$clampedPercent%",
+                text = clampedPercent?.let { "$it%" } ?: "--%",
                 fontSize = metrics.percentFontSp.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = WearPalette.OnSurface,
@@ -422,7 +431,11 @@ private fun BatteryHeroCard(
                 softWrap = false,
             )
             Text(
-                text = if (battery.isCharging) "⚡ Charging" else "On battery",
+                text = when {
+                    battery == null -> "Reading…"
+                    battery.isCharging -> "⚡ Charging"
+                    else -> "On battery"
+                },
                 fontSize = metrics.subtitleFontSp.sp,
                 color = WearPalette.OnSurfaceVariant,
                 maxLines = 1,

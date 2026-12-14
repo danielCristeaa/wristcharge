@@ -12,26 +12,41 @@ data class BatterySnapshot(
 
 object BatteryReader {
 
-    fun read(context: Context): BatterySnapshot {
+    fun read(context: Context): BatterySnapshot? {
         val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
         val capacity = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-        val percent = if (capacity in 0..100) {
-            capacity
-        } else {
-            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-            if (level >= 0 && scale > 0) {
-                ((level * 100f) / scale).toInt().coerceIn(0, 100)
-            } else {
-                0
-            }
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+
+        return parseSnapshot(
+            capacityProperty = capacity,
+            intentLevel = level,
+            intentScale = scale,
+            intentStatus = status,
+            intentPlugged = plugged,
+        )
+    }
+
+    internal fun parseSnapshot(
+        capacityProperty: Int,
+        intentLevel: Int,
+        intentScale: Int,
+        intentStatus: Int,
+        intentPlugged: Int,
+    ): BatterySnapshot? {
+        val percent = when {
+            capacityProperty in 0..100 -> capacityProperty
+            intentLevel >= 0 && intentScale > 0 ->
+                ((intentLevel * 100f) / intentScale).toInt().coerceIn(0, 100)
+            else -> return null
         }
 
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+        val isCharging = intentPlugged != 0 ||
+            intentStatus == BatteryManager.BATTERY_STATUS_CHARGING
 
         return BatterySnapshot(
             percent = percent,
