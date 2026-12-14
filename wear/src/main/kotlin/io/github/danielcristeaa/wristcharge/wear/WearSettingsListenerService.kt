@@ -45,11 +45,14 @@ class WearSettingsListenerService : WearableListenerService() {
         // before returning so the bound service isn't torn down mid-flight.
         runBlocking(Dispatchers.IO) {
             latestHighChargeEnabled?.let { enabled ->
-                WearPreferences.applySyncedHighChargeAlertEnabled(
+                val applied = WearPreferences.applySyncedHighChargeAlertEnabled(
                     context = applicationContext,
                     enabled = enabled,
                     updatedAtMs = latestHighChargeUpdatedAt,
                 )
+                if (applied && !enabled) {
+                    BatteryCheckWorker.cancelChargingFollowUp(applicationContext)
+                }
             }
             latestThresholds?.let { thresholds ->
                 WearPreferences.setLowBatteryThresholds(applicationContext, thresholds)

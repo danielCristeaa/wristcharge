@@ -225,4 +225,83 @@ class BatteryCheckWorkerTest {
         assertEquals(80, update?.lastNotifiedHighThreshold)
         assertTrue(update?.updateHighThreshold == true)
     }
+
+    @Test
+    fun `schedules fast charging check while charging below 80 with high charge enabled`() = runBlocking {
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+                lastNotifiedHighThreshold = null,
+            ),
+            battery = BatterySnapshot(percent = 65, isCharging = true),
+            sendAlert = { _, _, _ -> 1 },
+        )
+
+        assertTrue(update?.scheduleFastChargingCheck == true)
+    }
+
+    @Test
+    fun `stops fast charging check once 80 percent alert is delivered`() = runBlocking {
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+                lastNotifiedHighThreshold = null,
+            ),
+            battery = BatterySnapshot(percent = 80, isCharging = true),
+            sendAlert = { _, _, _ -> 1 },
+        )
+
+        assertFalse(update?.scheduleFastChargingCheck ?: true)
+    }
+
+    @Test
+    fun `keeps fast charging check when 80 percent alert fails to send`() = runBlocking {
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+                lastNotifiedHighThreshold = null,
+            ),
+            battery = BatterySnapshot(percent = 81, isCharging = true),
+            sendAlert = { _, _, _ -> 0 },
+        )
+
+        assertTrue(update?.scheduleFastChargingCheck == true)
+    }
+
+    @Test
+    fun `does not schedule fast charging check when high charge alert is disabled or unplugged`() = runBlocking {
+        val disabled = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+            ),
+            battery = BatterySnapshot(percent = 65, isCharging = true),
+            sendAlert = { _, _, _ -> 1 },
+        )
+        assertFalse(disabled?.scheduleFastChargingCheck ?: true)
+
+        val unplugged = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+            ),
+            battery = BatterySnapshot(percent = 65, isCharging = false),
+            sendAlert = { _, _, _ -> 1 },
+        )
+        assertFalse(unplugged?.scheduleFastChargingCheck ?: true)
+
+        val alreadyNotified = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = true,
+                lastNotifiedHighThreshold = 80,
+            ),
+            battery = BatterySnapshot(percent = 95, isCharging = true),
+            sendAlert = { _, _, _ -> 1 },
+        )
+        assertFalse(alreadyNotified?.scheduleFastChargingCheck ?: true)
+    }
 }

@@ -116,6 +116,9 @@ private fun WearHomeScreen() {
             scope.launch {
                 val updatedAt = System.currentTimeMillis()
                 WearPreferences.setHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
+                if (!enabled) {
+                    BatteryCheckWorker.cancelChargingFollowUp(context)
+                }
                 runCatching {
                     WearSettingsSync.pushHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
                 }

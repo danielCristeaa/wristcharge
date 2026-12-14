@@ -3,6 +3,8 @@ package io.github.danielcristeaa.wristcharge.wear
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -16,6 +18,7 @@ internal data class BatteryCheckUpdate(
     val updateThreshold: Boolean,
     val lastNotifiedHighThreshold: Int?,
     val updateHighThreshold: Boolean,
+    val scheduleFastChargingCheck: Boolean = false,
 )
 
 internal suspend fun executeBatteryCheck(
@@ -59,7 +62,16 @@ internal suspend fun executeBatteryCheck(
         0
     }
 
-    return when {
+    val targetHighThreshold = AlertProtocol.DEFAULT_HIGH_THRESHOLDS.maxOrNull()
+    fun shouldScheduleFastChargingCheck(effectiveHighLast: Int?): Boolean =
+        state.highChargeAlertEnabled &&
+            battery.isCharging &&
+            targetHighThreshold != null &&
+            (battery.percent < targetHighThreshold ||
+                effectiveHighLast == null ||
+                effectiveHighLast < targetHighThreshold)
+
+    val update = when {
         lowTriggered != null -> {
             val sentCount = sendAlertBestEffort(
                 path = AlertProtocol.PATH_BATTERY_ALERT,
@@ -101,6 +113,15 @@ internal suspend fun executeBatteryCheck(
             )
         }
     }
+
+    val effectiveHighLast = if (update.updateHighThreshold) {
+        update.lastNotifiedHighThreshold
+    } else {
+        state.lastNotifiedHighThreshold
+    }
+    return update.copy(
+        scheduleFastChargingCheck = shouldScheduleFastChargingCheck(effectiveHighLast),
+    )
 }
 
 class BatteryCheckWorker(
@@ -111,6 +132,7 @@ class BatteryCheckWorker(
     override suspend fun doWork(): Result {
         val state = WearPreferences.getState(applicationContext)
         if (!state.monitoringEnabled) {
+            cancelChargingFollowUp(applicationContext)
             return Result.success()
         }
 
@@ -137,11 +159,19 @@ class BatteryCheckWorker(
             updateHighThreshold = update.updateHighThreshold,
         )
 
+        if (update.scheduleFastChargingCheck) {
+            scheduleChargingFollowUp(applicationContext)
+        } else {
+            cancelChargingFollowUp(applicationContext)
+        }
+
         return Result.success()
     }
 
     companion object {
         private const val UNIQUE_WORK_NAME = "wristcharge_battery_check"
+        private const val CHARGING_CHECK_WORK_NAME = "wristcharge_charging_check"
+        private const val CHARGING_CHECK_DELAY_MINUTES = 3L
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<BatteryCheckWorker>(
@@ -156,8 +186,26 @@ class BatteryCheckWorker(
             )
         }
 
+        fun scheduleChargingFollowUp(context: Context) {
+            val request = OneTimeWorkRequestBuilder<BatteryCheckWorker>()
+                .setInitialDelay(CHARGING_CHECK_DELAY_MINUTES, TimeUnit.MINUTES)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                CHARGING_CHECK_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
+
+        fun cancelChargingFollowUp(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(CHARGING_CHECK_WORK_NAME)
+        }
+
         fun cancel(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            val workManager = WorkManager.getInstance(context)
+            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+            workManager.cancelUniqueWork(CHARGING_CHECK_WORK_NAME)
         }
     }
 }
