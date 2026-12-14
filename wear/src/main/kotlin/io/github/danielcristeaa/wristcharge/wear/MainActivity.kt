@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.CurvedDirection
@@ -95,6 +96,73 @@ private fun WearHomeScreen() {
         }
     }
 
+    WearHomeContent(
+        battery = battery,
+        wearState = wearState,
+        testStatus = testStatus,
+        sending = sending,
+        onMonitoringChange = { enabled ->
+            scope.launch {
+                WearPreferences.setMonitoringEnabled(context, enabled)
+                if (enabled) {
+                    BatteryCheckWorker.schedule(context)
+                } else {
+                    BatteryCheckWorker.cancel(context)
+                }
+            }
+        },
+        onHighChargeAlertChange = { enabled ->
+            scope.launch {
+                WearPreferences.setHighChargeAlertEnabled(context, enabled)
+                runCatching {
+                    WearSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                }
+            }
+        },
+        onSendTestAlert = {
+            sending = true
+            testStatus = "Sending…"
+            battery = BatteryReader.read(context)
+            scope.launch {
+                testStatus = try {
+                    val sentCount = WearMessageSender.sendAlert(
+                        context = context,
+                        path = AlertProtocol.PATH_TEST_ALERT,
+                        currentPercent = battery.percent,
+                        triggeredThreshold = wearState.lowBatteryThresholds.firstOrNull()
+                            ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
+                    )
+                    if (sentCount > 0) {
+                        "Test alert sent"
+                    } else {
+                        "No phone connected"
+                    }
+                } catch (e: Exception) {
+                    "Failed: ${e.message ?: "error"}"
+                } finally {
+                    sending = false
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun WearHomeContent(
+    battery: BatterySnapshot,
+    wearState: WearState,
+    testStatus: String?,
+    sending: Boolean,
+    onMonitoringChange: (Boolean) -> Unit,
+    onHighChargeAlertChange: (Boolean) -> Unit,
+    onSendTestAlert: () -> Unit,
+) {
+    val config = LocalConfiguration.current
+    val metrics = remember(config.screenWidthDp, config.screenHeightDp) {
+        wearLayoutMetrics(config.screenWidthDp, config.screenHeightDp)
+    }
+    val horizontalPadding = metrics.listHorizontalPaddingDp.dp
+
     AppScaffold {
         val listState = rememberTransformingLazyColumnState()
         val transformationSpec = rememberTransformationSpec()
@@ -102,7 +170,7 @@ private fun WearHomeScreen() {
         ScreenScaffold(scrollState = listState) { contentPadding ->
             val listContentPadding = PaddingValues(
                 top = 0.dp,
-                bottom = maxOf(contentPadding.calculateBottomPadding(), 52.dp),
+                bottom = maxOf(contentPadding.calculateBottomPadding(), metrics.listBottomPaddingDp.dp),
             )
 
             TransformingLazyColumn(
@@ -119,22 +187,14 @@ private fun WearHomeScreen() {
                         battery = battery,
                         monitoringEnabled = wearState.monitoringEnabled,
                         thresholds = wearState.lowBatteryThresholds,
+                        metrics = metrics,
                     )
                 }
 
                 item {
                     SwitchButton(
                         checked = wearState.monitoringEnabled,
-                        onCheckedChange = { enabled ->
-                            scope.launch {
-                                WearPreferences.setMonitoringEnabled(context, enabled)
-                                if (enabled) {
-                                    BatteryCheckWorker.schedule(context)
-                                } else {
-                                    BatteryCheckWorker.cancel(context)
-                                }
-                            }
-                        },
+                        onCheckedChange = onMonitoringChange,
                         icon = {
                             Icon(
                                 imageVector = WearIcons.Pulse,
@@ -143,9 +203,19 @@ private fun WearHomeScreen() {
                                 modifier = Modifier.size(20.dp),
                             )
                         },
-                        label = { Text("Monitoring") },
+                        label = {
+                            Text(
+                                text = "Monitoring",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         secondaryLabel = {
-                            Text(if (wearState.monitoringEnabled) "Active (15m)" else "Paused")
+                            Text(
+                                text = if (wearState.monitoringEnabled) "Active (15m)" else "Paused",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         },
                         colors = SwitchButtonDefaults.switchButtonColors(
                             checkedContainerColor = WearPalette.SurfaceContainer,
@@ -158,7 +228,7 @@ private fun WearHomeScreen() {
                         transformation = SurfaceTransformation(transformationSpec),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = horizontalPadding)
                             .transformedHeight(this, transformationSpec),
                     )
                 }
@@ -167,14 +237,7 @@ private fun WearHomeScreen() {
                     SwitchButton(
                         checked = wearState.highChargeAlertEnabled,
                         enabled = wearState.monitoringEnabled,
-                        onCheckedChange = { enabled ->
-                            scope.launch {
-                                WearPreferences.setHighChargeAlertEnabled(context, enabled)
-                                runCatching {
-                                    WearSettingsSync.pushHighChargeAlertEnabled(context, enabled)
-                                }
-                            }
-                        },
+                        onCheckedChange = onHighChargeAlertChange,
                         icon = {
                             Icon(
                                 imageVector = WearIcons.Bolt,
@@ -187,14 +250,22 @@ private fun WearHomeScreen() {
                                 modifier = Modifier.size(20.dp),
                             )
                         },
-                        label = { Text("80% Charge Alert") },
+                        label = {
+                            Text(
+                                text = "80% Charge Alert",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         secondaryLabel = {
                             Text(
-                                when {
+                                text = when {
                                     !wearState.monitoringEnabled -> "Monitoring paused"
                                     wearState.highChargeAlertEnabled -> "While charging"
                                     else -> "Off"
                                 },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         colors = SwitchButtonDefaults.switchButtonColors(
@@ -208,7 +279,7 @@ private fun WearHomeScreen() {
                         transformation = SurfaceTransformation(transformationSpec),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = horizontalPadding)
                             .transformedHeight(this, transformationSpec),
                     )
                 }
@@ -216,31 +287,7 @@ private fun WearHomeScreen() {
                 item {
                     Button(
                         enabled = !sending,
-                        onClick = {
-                            sending = true
-                            testStatus = "Sending…"
-                            battery = BatteryReader.read(context)
-                            scope.launch {
-                                testStatus = try {
-                                    val sentCount = WearMessageSender.sendAlert(
-                                        context = context,
-                                        path = AlertProtocol.PATH_TEST_ALERT,
-                                        currentPercent = battery.percent,
-                                        triggeredThreshold = wearState.lowBatteryThresholds.firstOrNull()
-                                            ?: AlertProtocol.DEFAULT_THRESHOLDS.first(),
-                                    )
-                                    if (sentCount > 0) {
-                                        "Test alert sent"
-                                    } else {
-                                        "No phone connected"
-                                    }
-                                } catch (e: Exception) {
-                                    "Failed: ${e.message ?: "error"}"
-                                } finally {
-                                    sending = false
-                                }
-                            }
-                        },
+                        onClick = onSendTestAlert,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = WearPalette.TonalContainer,
                             contentColor = WearPalette.MintSoft,
@@ -248,12 +295,13 @@ private fun WearHomeScreen() {
                         transformation = SurfaceTransformation(transformationSpec),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = horizontalPadding)
                             .transformedHeight(this, transformationSpec),
                     ) {
                         Text(
                             text = if (sending) "Sending…" else "Send Test Alert",
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -270,7 +318,7 @@ private fun WearHomeScreen() {
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = horizontalPadding)
                                 .padding(top = 2.dp, bottom = 6.dp),
                         )
                     }
@@ -285,37 +333,31 @@ private fun BatteryHeroCard(
     battery: BatterySnapshot,
     monitoringEnabled: Boolean,
     thresholds: List<Int>,
+    metrics: WearLayoutMetrics,
     modifier: Modifier = Modifier,
 ) {
     val arcColor = batteryArcColor(battery.percent)
     val clampedPercent = battery.percent.coerceIn(0, 100)
-    val thresholdSummary = remember(thresholds) {
-        val normalized = AlertProtocol.normalizeThresholds(thresholds)
-        if (normalized.size <= 3) {
-            normalized.joinToString(" · ") { "$it%" }
-        } else {
-            normalized.take(3).joinToString(" · ") { "$it%" } + " +${normalized.size - 3}"
-        }
+    val thresholdSummary = remember(thresholds, metrics.maxVisibleThresholds) {
+        formatThresholdSummary(thresholds, metrics.maxVisibleThresholds)
     }
-    val config = LocalConfiguration.current
-    val screenDiameter = minOf(config.screenWidthDp, config.screenHeightDp).dp
 
     Box(
-        modifier = modifier.size(screenDiameter),
+        modifier = modifier.size(metrics.screenDiameterDp.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 7.dp.toPx()
-            val inset = 8.dp.toPx() + strokePx / 2f
+            val strokePx = metrics.arcStrokeDp.dp.toPx()
+            val inset = metrics.arcInsetDp.dp.toPx() + strokePx / 2f
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
 
             // Symmetrical dual-gap outer rim:
-            // 48° top gap around 12 o'clock (-90°) for TimeText,
-            // 72° bottom gap around 6 o'clock (90°) for curved thresholds.
-            val rightStart = -66f
-            val leftStart = 126f
-            val sideSweep = 120f
+            // 52° top gap around 12 o'clock (-90°) for TimeText,
+            // 80° bottom gap around 6 o'clock (90°) for curved thresholds.
+            val rightStart = HERO_ARC_RIGHT_START_DEG
+            val leftStart = HERO_ARC_LEFT_START_DEG
+            val sideSweep = HERO_ARC_SIDE_SWEEP_DEG
             val totalArcSweep = sideSweep * 2f
 
             drawArc(
@@ -368,22 +410,26 @@ private fun BatteryHeroCard(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = metrics.heroCenterHorizontalPaddingDp.dp),
         ) {
             Text(
                 text = "$clampedPercent%",
-                fontSize = 44.sp,
+                fontSize = metrics.percentFontSp.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = WearPalette.OnSurface,
-                lineHeight = 46.sp,
+                lineHeight = metrics.percentLineHeightSp.sp,
+                maxLines = 1,
+                softWrap = false,
             )
             Text(
                 text = if (battery.isCharging) "⚡ Charging" else "On battery",
-                fontSize = 13.sp,
+                fontSize = metrics.subtitleFontSp.sp,
                 color = WearPalette.OnSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(metrics.statusPillSpacerDp.dp))
 
             Row(
                 modifier = Modifier
@@ -405,9 +451,11 @@ private fun BatteryHeroCard(
                 )
                 Text(
                     text = if (monitoringEnabled) "Active · 15m" else "Paused",
-                    fontSize = 11.sp,
+                    fontSize = metrics.statusPillFontSp.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (monitoringEnabled) WearPalette.MintSoft else WearPalette.OnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -415,14 +463,14 @@ private fun BatteryHeroCard(
         CurvedLayout(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(6.dp),
+                .padding(metrics.curvedTextPaddingDp.dp),
             anchor = 90f,
             angularDirection = CurvedDirection.Angular.CounterClockwise,
         ) {
             basicCurvedText(
                 text = thresholdSummary,
                 style = CurvedTextStyle(
-                    fontSize = 13.sp,
+                    fontSize = metrics.curvedThresholdFontSp.sp,
                     fontWeight = FontWeight.Medium,
                     color = WearPalette.OnSurfaceVariant,
                 ),
