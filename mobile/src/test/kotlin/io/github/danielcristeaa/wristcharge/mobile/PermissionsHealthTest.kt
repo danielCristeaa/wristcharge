@@ -78,4 +78,61 @@ class PermissionsHealthTest {
         assertEquals(OverallHealth.ACTION_NEEDED, state.overallHealth)
         assertEquals(0, state.requiredReadyCount)
     }
+
+    @Test
+    fun `per-item status marks optional dnd as optional when bypass disabled`() {
+        val state = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = false,
+        )
+
+        assertEquals(PermissionStatus.GOOD, state.notificationsStatus)
+        assertEquals(PermissionStatus.GOOD, state.batteryStatus)
+        assertEquals(PermissionStatus.OPTIONAL, state.dndStatus(criticalDndBypassEnabled = false))
+        assertEquals(0, state.issuesToFixCount(criticalDndBypassEnabled = false))
+        assertEquals(2 to 2, state.readySummary(criticalDndBypassEnabled = false))
+    }
+
+    @Test
+    fun `per-item status flags dnd as error when bypass enabled and access missing`() {
+        val state = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = false,
+        )
+
+        assertEquals(PermissionStatus.ERROR, state.dndStatus(criticalDndBypassEnabled = true))
+        assertEquals(1, state.issuesToFixCount(criticalDndBypassEnabled = true))
+        assertEquals(2 to 3, state.readySummary(criticalDndBypassEnabled = true))
+    }
+
+    @Test
+    fun `per-item status reports all good and 3 of 3 when dnd granted`() {
+        val state = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = true,
+        )
+
+        assertEquals(PermissionStatus.GOOD, state.notificationsStatus)
+        assertEquals(PermissionStatus.GOOD, state.batteryStatus)
+        assertEquals(PermissionStatus.GOOD, state.dndStatus(criticalDndBypassEnabled = true))
+        assertEquals(0, state.issuesToFixCount(criticalDndBypassEnabled = true))
+        assertEquals(3 to 3, state.readySummary(criticalDndBypassEnabled = true))
+    }
+
+    @Test
+    fun `issuesToFixCount counts notifications error and battery warning`() {
+        val state = PermissionsHealthState(
+            notificationsGranted = false,
+            batteryUnrestricted = false,
+            dndAccessGranted = false,
+        )
+
+        assertEquals(PermissionStatus.ERROR, state.notificationsStatus)
+        assertEquals(PermissionStatus.WARNING, state.batteryStatus)
+        assertEquals(2, state.issuesToFixCount(criticalDndBypassEnabled = false))
+        assertEquals(3, state.issuesToFixCount(criticalDndBypassEnabled = true))
+    }
 }

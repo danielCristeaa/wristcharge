@@ -16,6 +16,13 @@ enum class OverallHealth {
     ACTION_NEEDED,
 }
 
+enum class PermissionStatus {
+    GOOD,
+    WARNING,
+    ERROR,
+    OPTIONAL,
+}
+
 data class PermissionsHealthState(
     val notificationsGranted: Boolean,
     val batteryUnrestricted: Boolean,
@@ -33,6 +40,36 @@ data class PermissionsHealthState(
 
     val requiredTotalCount: Int
         get() = 2
+
+    val notificationsStatus: PermissionStatus
+        get() = if (notificationsGranted) PermissionStatus.GOOD else PermissionStatus.ERROR
+
+    val batteryStatus: PermissionStatus
+        get() = if (batteryUnrestricted) PermissionStatus.GOOD else PermissionStatus.WARNING
+
+    fun dndStatus(criticalDndBypassEnabled: Boolean): PermissionStatus = when {
+        dndAccessGranted -> PermissionStatus.GOOD
+        criticalDndBypassEnabled -> PermissionStatus.ERROR
+        else -> PermissionStatus.OPTIONAL
+    }
+
+    fun issuesToFixCount(criticalDndBypassEnabled: Boolean): Int {
+        val statuses = listOf(
+            notificationsStatus,
+            batteryStatus,
+            dndStatus(criticalDndBypassEnabled),
+        )
+        return statuses.count { it == PermissionStatus.WARNING || it == PermissionStatus.ERROR }
+    }
+
+    fun readySummary(criticalDndBypassEnabled: Boolean): Pair<Int, Int> {
+        return if (dndAccessGranted || criticalDndBypassEnabled) {
+            val ready = requiredReadyCount + if (dndAccessGranted) 1 else 0
+            ready to 3
+        } else {
+            requiredReadyCount to requiredTotalCount
+        }
+    }
 }
 
 object PermissionsHealthChecker {
