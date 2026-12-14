@@ -8,3 +8,4 @@ local.properties
 *.keystore
 keystore.properties
 wristcharge_plan.md
+store-assets/phone/
