@@ -30,6 +30,7 @@ data class WearState(
 object WearPreferences {
     private val KEY_MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
     private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
+    private val KEY_SETTINGS_UPDATED_AT_MS = longPreferencesKey("settings_updated_at_ms")
     private val KEY_LOW_BATTERY_THRESHOLDS = stringPreferencesKey("low_battery_thresholds")
     private val KEY_LAST_NOTIFIED_THRESHOLD = intPreferencesKey("last_notified_threshold")
     private val KEY_LAST_NOTIFIED_HIGH_THRESHOLD = intPreferencesKey("last_notified_high_threshold")
@@ -55,13 +56,38 @@ object WearPreferences {
         }
     }
 
-    suspend fun setHighChargeAlertEnabled(context: Context, enabled: Boolean) {
+    suspend fun setHighChargeAlertEnabled(
+        context: Context,
+        enabled: Boolean,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
         context.wearDataStore.edit { prefs ->
             prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
+            prefs[KEY_SETTINGS_UPDATED_AT_MS] = updatedAtMs
             if (!enabled) {
                 prefs.remove(KEY_LAST_NOTIFIED_HIGH_THRESHOLD)
             }
         }
+    }
+
+    suspend fun applySyncedHighChargeAlertEnabled(
+        context: Context,
+        enabled: Boolean,
+        updatedAtMs: Long,
+    ): Boolean {
+        var applied = false
+        context.wearDataStore.edit { prefs ->
+            val currentUpdatedAt = prefs[KEY_SETTINGS_UPDATED_AT_MS] ?: 0L
+            if (AlertProtocol.shouldApplySyncedSetting(updatedAtMs, currentUpdatedAt)) {
+                prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
+                prefs[KEY_SETTINGS_UPDATED_AT_MS] = updatedAtMs
+                if (!enabled) {
+                    prefs.remove(KEY_LAST_NOTIFIED_HIGH_THRESHOLD)
+                }
+                applied = true
+            }
+        }
+        return applied
     }
 
     suspend fun setLowBatteryThresholds(context: Context, thresholds: List<Int>) {

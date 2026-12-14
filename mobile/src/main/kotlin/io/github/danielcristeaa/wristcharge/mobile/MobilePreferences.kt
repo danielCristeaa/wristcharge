@@ -44,6 +44,7 @@ object MobilePreferences {
     private val KEY_LAST_ALERT_TYPE = stringPreferencesKey("last_alert_type")
     private val KEY_LOW_BATTERY_THRESHOLDS = stringPreferencesKey("low_battery_thresholds")
     private val KEY_HIGH_CHARGE_ALERT_ENABLED = booleanPreferencesKey("high_charge_alert_enabled")
+    private val KEY_SETTINGS_UPDATED_AT_MS = longPreferencesKey("settings_updated_at_ms")
     private val KEY_CRITICAL_DND_BYPASS_ENABLED = booleanPreferencesKey("critical_dnd_bypass_enabled")
     private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
 
@@ -86,10 +87,32 @@ object MobilePreferences {
         }
     }
 
-    suspend fun setHighChargeAlertEnabled(context: Context, enabled: Boolean) {
+    suspend fun setHighChargeAlertEnabled(
+        context: Context,
+        enabled: Boolean,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
         context.mobileDataStore.edit { prefs ->
             prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
+            prefs[KEY_SETTINGS_UPDATED_AT_MS] = updatedAtMs
         }
+    }
+
+    suspend fun applySyncedHighChargeAlertEnabled(
+        context: Context,
+        enabled: Boolean,
+        updatedAtMs: Long,
+    ): Boolean {
+        var applied = false
+        context.mobileDataStore.edit { prefs ->
+            val currentUpdatedAt = prefs[KEY_SETTINGS_UPDATED_AT_MS] ?: 0L
+            if (AlertProtocol.shouldApplySyncedSetting(updatedAtMs, currentUpdatedAt)) {
+                prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] = enabled
+                prefs[KEY_SETTINGS_UPDATED_AT_MS] = updatedAtMs
+                applied = true
+            }
+        }
+        return applied
     }
 
     suspend fun setCriticalDndBypassEnabled(context: Context, enabled: Boolean) {

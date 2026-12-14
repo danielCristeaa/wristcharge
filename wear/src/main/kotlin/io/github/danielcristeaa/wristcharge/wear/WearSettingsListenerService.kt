@@ -12,6 +12,7 @@ class WearSettingsListenerService : WearableListenerService() {
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         var latestHighChargeEnabled: Boolean? = null
+        var latestHighChargeUpdatedAt = Long.MIN_VALUE
         var latestThresholds: List<Int>? = null
 
         for (event in dataEvents) {
@@ -20,10 +21,14 @@ class WearSettingsListenerService : WearableListenerService() {
                 AlertProtocol.PATH_SETTINGS -> {
                     val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
                     if (dataMap.containsKey(AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED)) {
-                        latestHighChargeEnabled = dataMap.getBoolean(
-                            AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
-                            true,
-                        )
+                        val updatedAt = dataMap.getLong(AlertProtocol.KEY_SETTINGS_UPDATED_AT, 0L)
+                        if (updatedAt >= latestHighChargeUpdatedAt) {
+                            latestHighChargeUpdatedAt = updatedAt
+                            latestHighChargeEnabled = dataMap.getBoolean(
+                                AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
+                                true,
+                            )
+                        }
                     }
                 }
                 AlertProtocol.PATH_THRESHOLDS -> {
@@ -40,7 +45,11 @@ class WearSettingsListenerService : WearableListenerService() {
         // before returning so the bound service isn't torn down mid-flight.
         runBlocking(Dispatchers.IO) {
             latestHighChargeEnabled?.let { enabled ->
-                WearPreferences.setHighChargeAlertEnabled(applicationContext, enabled)
+                WearPreferences.applySyncedHighChargeAlertEnabled(
+                    context = applicationContext,
+                    enabled = enabled,
+                    updatedAtMs = latestHighChargeUpdatedAt,
+                )
             }
             latestThresholds?.let { thresholds ->
                 WearPreferences.setLowBatteryThresholds(applicationContext, thresholds)

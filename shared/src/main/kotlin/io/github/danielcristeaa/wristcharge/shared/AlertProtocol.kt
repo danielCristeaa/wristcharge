@@ -105,4 +105,18 @@ object AlertProtocol {
      */
     fun formatThresholds(thresholds: Iterable<Int>): String =
         normalizeThresholds(thresholds).joinToString(", ") { "$it%" }
+
+    /**
+     * Enforces last-write-wins semantics for synced settings using timestamps.
+     * Legacy payloads without timestamps (both `<= 0L`) are still applied.
+     */
+    fun shouldApplySyncedSetting(
+        incomingUpdatedAtMs: Long,
+        currentUpdatedAtMs: Long,
+    ): Boolean =
+        if (incomingUpdatedAtMs <= 0L && currentUpdatedAtMs <= 0L) {
+            true
+        } else {
+            incomingUpdatedAtMs > currentUpdatedAtMs
+        }
 }

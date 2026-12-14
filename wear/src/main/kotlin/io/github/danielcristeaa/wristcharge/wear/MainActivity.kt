@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
 private fun WearHomeScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val wearState by WearPreferences.stateFlow(context).collectAsState(initial = WearState())
+    val wearStateFlow = remember(context) { WearPreferences.stateFlow(context) }
+    val wearState by wearStateFlow.collectAsState(initial = WearState())
     var battery by remember { mutableStateOf(BatteryReader.read(context)) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -113,9 +114,10 @@ private fun WearHomeScreen() {
         },
         onHighChargeAlertChange = { enabled ->
             scope.launch {
-                WearPreferences.setHighChargeAlertEnabled(context, enabled)
+                val updatedAt = System.currentTimeMillis()
+                WearPreferences.setHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
                 runCatching {
-                    WearSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                    WearSettingsSync.pushHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
                 }
             }
         },

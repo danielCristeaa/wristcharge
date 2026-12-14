@@ -16,16 +16,21 @@ class BatteryAlertListenerService : WearableListenerService() {
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         var latestEnabled: Boolean? = null
+        var latestUpdatedAt = Long.MIN_VALUE
         for (event in dataEvents) {
             if (event.type == DataEvent.TYPE_CHANGED &&
                 event.dataItem.uri.path == AlertProtocol.PATH_SETTINGS
             ) {
                 val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
                 if (dataMap.containsKey(AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED)) {
-                    latestEnabled = dataMap.getBoolean(
-                        AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
-                        true,
-                    )
+                    val updatedAt = dataMap.getLong(AlertProtocol.KEY_SETTINGS_UPDATED_AT, 0L)
+                    if (updatedAt >= latestUpdatedAt) {
+                        latestUpdatedAt = updatedAt
+                        latestEnabled = dataMap.getBoolean(
+                            AlertProtocol.KEY_HIGH_CHARGE_ALERT_ENABLED,
+                            true,
+                        )
+                    }
                 }
             }
         }
@@ -34,7 +39,11 @@ class BatteryAlertListenerService : WearableListenerService() {
         // WearableListenerService callbacks run on a Play Services background thread and must finish
         // before returning so the bound service isn't torn down mid-flight.
         runBlocking(Dispatchers.IO) {
-            MobilePreferences.setHighChargeAlertEnabled(applicationContext, enabled)
+            MobilePreferences.applySyncedHighChargeAlertEnabled(
+                context = applicationContext,
+                enabled = enabled,
+                updatedAtMs = latestUpdatedAt,
+            )
         }
     }
 

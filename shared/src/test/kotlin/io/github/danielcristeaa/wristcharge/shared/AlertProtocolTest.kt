@@ -1,7 +1,9 @@
 package io.github.danielcristeaa.wristcharge.shared
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AlertProtocolTest {
@@ -111,5 +113,27 @@ class AlertProtocolTest {
     fun `capability names match wear xml declarations`() {
         assertEquals("wristcharge_mobile_app", AlertProtocol.CAPABILITY_MOBILE_APP)
         assertEquals("wristcharge_wear_app", AlertProtocol.CAPABILITY_WEAR_APP)
+    }
+
+    @Test
+    fun `shouldApplySyncedSetting enforces last write wins`() {
+        assertTrue(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 200L, currentUpdatedAtMs = 100L),
+        )
+        assertFalse(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 200L, currentUpdatedAtMs = 200L),
+        )
+        assertFalse(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 100L, currentUpdatedAtMs = 200L),
+        )
+        assertTrue(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 100L, currentUpdatedAtMs = 0L),
+        )
+        assertTrue(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 0L, currentUpdatedAtMs = 0L),
+        )
+        assertFalse(
+            AlertProtocol.shouldApplySyncedSetting(incomingUpdatedAtMs = 0L, currentUpdatedAtMs = 100L),
+        )
     }
 }

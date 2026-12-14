@@ -75,8 +75,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         NotificationHelper.ensureChannel(this)
         setContent {
-            val mobileState by MobilePreferences.stateFlow(this)
-                .collectAsState(initial = MobileState())
+            val mobileStateFlow = remember { MobilePreferences.stateFlow(applicationContext) }
+            val mobileState by mobileStateFlow.collectAsState(initial = MobileState())
             WristChargeTheme(themeMode = mobileState.themeMode) {
                 MobileHomeScreen(mobileState = mobileState)
             }
@@ -274,9 +274,10 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                 dndAccessGranted = permissionsHealth.dndAccessGranted,
                 onToggleHighCharge = { enabled ->
                     scope.launch {
-                        MobilePreferences.setHighChargeAlertEnabled(context, enabled)
+                        val updatedAt = System.currentTimeMillis()
+                        MobilePreferences.setHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
                         runCatching {
-                            MobileSettingsSync.pushHighChargeAlertEnabled(context, enabled)
+                            MobileSettingsSync.pushHighChargeAlertEnabled(context, enabled, updatedAtMs = updatedAt)
                         }
                     }
                 },
