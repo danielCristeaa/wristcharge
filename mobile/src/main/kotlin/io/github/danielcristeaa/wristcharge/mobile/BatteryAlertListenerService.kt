@@ -4,10 +4,13 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
 
 class BatteryAlertListenerService : WearableListenerService() {
 
@@ -57,10 +60,12 @@ class BatteryAlertListenerService : WearableListenerService() {
         val timestampMs = System.currentTimeMillis()
         // Complete DataStore read/write and notification posting synchronously on the listener thread.
         runBlocking(Dispatchers.IO) {
+            val watchName = resolveWatchName(messageEvent.sourceNodeId)
             val bypassDndEnabled = MobilePreferences.isCriticalDndBypassEnabled(applicationContext)
             NotificationHelper.showBatteryAlert(
                 context = applicationContext,
                 payload = payload,
+                watchName = watchName,
                 bypassDndEnabled = bypassDndEnabled,
             )
             MobilePreferences.recordAlert(
@@ -72,5 +77,18 @@ class BatteryAlertListenerService : WearableListenerService() {
                 alertType = payload.type,
             )
         }
+    }
+
+    private suspend fun resolveWatchName(sourceNodeId: String): String? = try {
+        Wearable.getNodeClient(applicationContext)
+            .connectedNodes
+            .await()
+            .firstOrNull { it.id == sourceNodeId }
+            ?.displayName
+            ?.takeIf { it.isNotBlank() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 }

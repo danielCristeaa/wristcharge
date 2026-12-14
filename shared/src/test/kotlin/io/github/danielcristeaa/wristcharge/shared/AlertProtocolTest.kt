@@ -106,4 +106,10 @@ class AlertProtocolTest {
     fun `charging started path matches expected wearable message path`() {
         assertEquals("/charging_started", AlertProtocol.PATH_CHARGING_STARTED)
     }
+
+    @Test
+    fun `capability names match wear xml declarations`() {
+        assertEquals("wristcharge_mobile_app", AlertProtocol.CAPABILITY_MOBILE_APP)
+        assertEquals("wristcharge_wear_app", AlertProtocol.CAPABILITY_WEAR_APP)
+    }
 }

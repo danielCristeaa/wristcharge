@@ -11,6 +11,9 @@ object AlertProtocol {
     const val PATH_SETTINGS = "/settings"
     const val PATH_THRESHOLDS = "/thresholds"
 
+    const val CAPABILITY_MOBILE_APP = "wristcharge_mobile_app"
+    const val CAPABILITY_WEAR_APP = "wristcharge_wear_app"
+
     const val KEY_HIGH_CHARGE_ALERT_ENABLED = "high_charge_alert_enabled"
     const val KEY_SETTINGS_UPDATED_AT = "updated_at"
     const val KEY_LOW_BATTERY_THRESHOLDS = "low_battery_thresholds"

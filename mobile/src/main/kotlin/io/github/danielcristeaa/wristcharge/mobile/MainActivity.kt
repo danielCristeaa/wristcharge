@@ -62,6 +62,7 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
@@ -111,7 +112,14 @@ private fun MobileHomeScreen(mobileState: MobileState) {
         checkingNodes = true
         nodeError = null
         try {
-            connectedNodes = Wearable.getNodeClient(context).connectedNodes.await()
+            connectedNodes = Wearable.getCapabilityClient(context)
+                .getCapability(
+                    AlertProtocol.CAPABILITY_WEAR_APP,
+                    CapabilityClient.FILTER_REACHABLE,
+                )
+                .await()
+                .nodes
+                .sortedByDescending { it.isNearby }
         } catch (e: Exception) {
             nodeError = e.message ?: "Unable to query connected watches"
         } finally {
@@ -406,7 +414,7 @@ private fun HeroWatchStatusCard(
             val link = if (primaryNode.isNearby) "Nearby" else "Cloud / Wi-Fi"
             if (connectedNodes.size > 1) "$link (+${connectedNodes.size - 1})" else link
         }
-        else -> "Connect your watch via Bluetooth or Wi-Fi"
+        else -> "Connect a watch with WristCharge installed"
     }
 
     val alertSegment = formatLastAlertSummary(mobileState)
