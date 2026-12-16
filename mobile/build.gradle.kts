@@ -29,33 +29,30 @@ val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-val releasePackagingTaskPrefixes = listOf(
-    "assemble",
-    "bundle",
-    "package",
-    "sign",
-    "install",
-    "publish",
+val releaseSigningTaskNames = setOf(
+    "assembleRelease",
+    "bundleRelease",
+    "packageRelease",
+    "packageReleaseBundle",
+    "signReleaseBundle",
+    "installRelease",
 )
-val isReleaseSigningRequired = gradle.startParameter.taskNames.any { taskName ->
-    val simpleName = taskName.substringAfterLast(':')
-    simpleName.contains("Release", ignoreCase = true) &&
-        releasePackagingTaskPrefixes.any { prefix ->
-            simpleName.startsWith(prefix, ignoreCase = true)
-        }
-}
-
-if (isReleaseSigningRequired) {
-    if (!hasReleaseSigning) {
-        throw GradleException(
-            "Release signing is not configured. Create keystore.properties at the repo root " +
-                "(see keystore.properties.example) or set WRISTCHARGE_STORE_FILE, " +
-                "WRISTCHARGE_STORE_PASSWORD, WRISTCHARGE_KEY_ALIAS, and WRISTCHARGE_KEY_PASSWORD."
-        )
+gradle.taskGraph.whenReady {
+    val requiresReleaseSigning = releaseSigningTaskNames.any { taskName ->
+        hasTask("${project.path}:$taskName")
     }
-    val resolvedStoreFile = rootProject.file(releaseStoreFilePath!!)
-    if (!resolvedStoreFile.isFile) {
-        throw GradleException("Release keystore file not found: ${resolvedStoreFile.absolutePath}")
+    if (requiresReleaseSigning) {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                "Release signing is not configured. Create keystore.properties at the repo root " +
+                    "(see keystore.properties.example) or set WRISTCHARGE_STORE_FILE, " +
+                    "WRISTCHARGE_STORE_PASSWORD, WRISTCHARGE_KEY_ALIAS, and WRISTCHARGE_KEY_PASSWORD.",
+            )
+        }
+        val resolvedStoreFile = rootProject.file(releaseStoreFilePath!!)
+        if (!resolvedStoreFile.isFile) {
+            throw GradleException("Release keystore file not found: ${resolvedStoreFile.absolutePath}")
+        }
     }
 }
 
