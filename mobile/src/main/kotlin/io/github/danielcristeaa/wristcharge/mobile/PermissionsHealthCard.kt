@@ -43,9 +43,11 @@ fun PermissionsHealthCard(
     health: PermissionsHealthState,
     criticalDndBypassEnabled: Boolean = false,
     lowBatteryThresholds: List<Int> = AlertProtocol.DEFAULT_THRESHOLDS,
+    forceExpanded: Boolean = false,
     onFixNotifications: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenDndSettings: () -> Unit,
+    onCheckWatchHealth: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val semantic = WristChargeTheme.semanticColors
@@ -53,7 +55,7 @@ fun PermissionsHealthCard(
     val (readyCount, totalCount) = health.readySummary(criticalDndBypassEnabled)
     val allReady = issuesCount == 0
 
-    var expanded by remember(allReady) { mutableStateOf(!allReady) }
+    var expanded by remember(allReady, forceExpanded) { mutableStateOf(!allReady || forceExpanded) }
 
     if (allReady && !expanded) {
         Surface(
@@ -223,6 +225,28 @@ fun PermissionsHealthCard(
                         },
                         onClick = onOpenDndSettings,
                     )
+
+                    if (health.watchBackgroundStatus != PermissionStatus.OPTIONAL) {
+                        val watchStatus = health.watchBackgroundStatus
+                        PermissionStatusRow(
+                            title = "Watch Background",
+                            description = if (watchStatus == PermissionStatus.GOOD) {
+                                if (health.watchBatteryUnrestricted == true) {
+                                    "Unrestricted — checking in normally"
+                                } else {
+                                    "Checking in normally"
+                                }
+                            } else {
+                                PermissionsHealthChecker.watchBatteryGuidance(
+                                    manufacturer = health.watchManufacturer,
+                                    isStale = health.isWatchStale,
+                                )
+                            },
+                            status = watchStatus,
+                            pillLabel = if (watchStatus == PermissionStatus.GOOD) "OK" else "Check",
+                            onClick = onCheckWatchHealth,
+                        )
+                    }
                 }
             }
         }

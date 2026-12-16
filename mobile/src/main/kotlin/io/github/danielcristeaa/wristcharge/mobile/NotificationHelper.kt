@@ -17,9 +17,13 @@ import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 object NotificationHelper {
     const val CHANNEL_ID = "watch_battery_alerts"
     const val CRITICAL_CHANNEL_ID = "watch_battery_critical"
+    const val WATCH_HEALTH_CHANNEL_ID = "watch_monitoring_health"
+    const val EXTRA_EXPAND_PERMISSIONS = "io.github.danielcristeaa.wristcharge.EXTRA_EXPAND_PERMISSIONS"
     const val CRITICAL_THRESHOLD_PERCENT = 15
     private const val NOTIFICATION_ID_ALERT = 1001
     private const val NOTIFICATION_ID_TEST = 1002
+    private const val NOTIFICATION_ID_STALE = 1003
+    private const val REQUEST_CODE_STALE_OPEN = 1003
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -46,6 +50,17 @@ object NotificationHelper {
                 setBypassDnd(true)
             }
             manager.createNotificationChannel(criticalChannel)
+        }
+
+        if (manager.getNotificationChannel(WATCH_HEALTH_CHANNEL_ID) == null) {
+            val healthChannel = NotificationChannel(
+                WATCH_HEALTH_CHANNEL_ID,
+                "Watch Monitoring Health",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Alerts when your paired watch stops reporting battery status."
+            }
+            manager.createNotificationChannel(healthChannel)
         }
     }
 
@@ -180,6 +195,64 @@ object NotificationHelper {
         } catch (_: SecurityException) {
             // Permission revoked at runtime.
         }
+    }
+
+    internal fun buildWatchStaleNotificationContent(
+        watchName: String?,
+        hoursSinceLastCheck: Int,
+    ): NotificationContent {
+        val label = watchName?.takeIf { it.isNotBlank() } ?: "your watch"
+        val safeHours = hoursSinceLastCheck.coerceAtLeast(1)
+        return NotificationContent(
+            title = "Watch monitoring may be asleep",
+            body = "WristCharge hasn't heard from $label in over ${safeHours}h. Your watch may have put it to sleep. Tap for fix steps.",
+            showSnoozeActions = false,
+        )
+    }
+
+    fun showWatchStaleNotification(
+        context: Context,
+        watchName: String?,
+        hoursSinceLastCheck: Int,
+    ) {
+        ensureChannel(context)
+        if (!hasNotificationPermission(context)) return
+
+        val content = buildWatchStaleNotificationContent(
+            watchName = watchName,
+            hoursSinceLastCheck = hoursSinceLastCheck,
+        )
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_EXPAND_PERMISSIONS, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_STALE_OPEN,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, WATCH_HEALTH_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_watch_battery)
+            .setContentTitle(content.title)
+            .setContentText(content.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content.body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_STALE, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked at runtime.
+        }
+    }
+
+    fun cancelWatchStaleNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_STALE)
     }
 
     fun cancelBatteryAlert(context: Context) {

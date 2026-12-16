@@ -3,12 +3,25 @@ package io.github.danielcristeaa.wristcharge.wear
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 class WearSettingsListenerService : WearableListenerService() {
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        if (messageEvent.path != AlertProtocol.PATH_BATTERY_PING) return
+        // WearableListenerService callbacks run on a Play Services background thread and must finish
+        // before returning so the bound service isn't torn down mid-flight.
+        runBlocking(Dispatchers.IO) {
+            BatteryCheckWorker.runCheckNow(applicationContext)
+            if (WearPreferences.getState(applicationContext).monitoringEnabled) {
+                BatteryCheckWorker.schedule(applicationContext)
+            }
+        }
+    }
 
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         var latestHighChargeEnabled: Boolean? = null

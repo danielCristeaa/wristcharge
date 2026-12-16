@@ -110,6 +110,12 @@ class AlertProtocolTest {
     }
 
     @Test
+    fun `watch health and battery ping paths match expected wearable paths`() {
+        assertEquals("/battery_ping", AlertProtocol.PATH_BATTERY_PING)
+        assertEquals("/watch_health", AlertProtocol.PATH_WATCH_HEALTH)
+    }
+
+    @Test
     fun `capability names match wear xml declarations`() {
         assertEquals("wristcharge_mobile_app", AlertProtocol.CAPABILITY_MOBILE_APP)
         assertEquals("wristcharge_wear_app", AlertProtocol.CAPABILITY_WEAR_APP)

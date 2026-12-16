@@ -1,6 +1,7 @@
 package io.github.danielcristeaa.wristcharge.mobile
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PermissionsHealthTest {
@@ -134,5 +135,86 @@ class PermissionsHealthTest {
         assertEquals(PermissionStatus.WARNING, state.batteryStatus)
         assertEquals(2, state.issuesToFixCount(criticalDndBypassEnabled = false))
         assertEquals(3, state.issuesToFixCount(criticalDndBypassEnabled = true))
+    }
+
+    @Test
+    fun `watch background unrestricted marks watch row good and counts toward readySummary`() {
+        val state = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = false,
+            watchBatteryUnrestricted = true,
+            isWatchStale = false,
+            watchManufacturer = "samsung",
+        )
+
+        assertEquals(PermissionStatus.GOOD, state.watchBackgroundStatus)
+        assertEquals(OverallHealth.HEALTHY, state.overallHealth)
+        assertEquals(0, state.issuesToFixCount(criticalDndBypassEnabled = false))
+        assertEquals(3 to 3, state.readySummary(criticalDndBypassEnabled = false))
+    }
+
+    @Test
+    fun `watch battery optimized or stale sets attention recommended and warning status`() {
+        val optimized = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = true,
+            watchBatteryUnrestricted = false,
+            isWatchStale = false,
+        )
+        assertEquals(PermissionStatus.WARNING, optimized.watchBackgroundStatus)
+        assertEquals(OverallHealth.ATTENTION_RECOMMENDED, optimized.overallHealth)
+        assertEquals(1, optimized.issuesToFixCount(criticalDndBypassEnabled = true))
+        assertEquals(3 to 4, optimized.readySummary(criticalDndBypassEnabled = true))
+
+        val stale = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = false,
+            watchBatteryUnrestricted = true,
+            isWatchStale = true,
+        )
+        assertEquals(PermissionStatus.WARNING, stale.watchBackgroundStatus)
+        assertEquals(OverallHealth.ATTENTION_RECOMMENDED, stale.overallHealth)
+        assertEquals(1, stale.issuesToFixCount(criticalDndBypassEnabled = false))
+    }
+
+    @Test
+    fun `samsung watch uses liveness instead of battery optimization flag`() {
+        val healthySamsung = PermissionsHealthState(
+            notificationsGranted = true,
+            batteryUnrestricted = true,
+            dndAccessGranted = false,
+            watchBatteryUnrestricted = false,
+            isWatchStale = false,
+            watchManufacturer = "samsung",
+        )
+        assertEquals(PermissionStatus.GOOD, healthySamsung.watchBackgroundStatus)
+        assertEquals(OverallHealth.HEALTHY, healthySamsung.overallHealth)
+        assertEquals(0, healthySamsung.issuesToFixCount(criticalDndBypassEnabled = false))
+        assertEquals(3 to 3, healthySamsung.readySummary(criticalDndBypassEnabled = false))
+
+        val staleSamsung = healthySamsung.copy(isWatchStale = true)
+        assertEquals(PermissionStatus.WARNING, staleSamsung.watchBackgroundStatus)
+        assertEquals(OverallHealth.ATTENTION_RECOMMENDED, staleSamsung.overallHealth)
+        assertEquals(1, staleSamsung.issuesToFixCount(criticalDndBypassEnabled = false))
+    }
+
+    @Test
+    fun `watchBatteryGuidance tailors instructions for Samsung vs generic Wear OS`() {
+        val samsungGuidance = PermissionsHealthChecker.watchBatteryGuidance(
+            manufacturer = "samsung",
+            isStale = false,
+        )
+        assertTrue(samsungGuidance.contains("Galaxy Wearable"))
+        assertTrue(samsungGuidance.contains("Never sleeping apps"))
+
+        val genericStaleGuidance = PermissionsHealthChecker.watchBatteryGuidance(
+            manufacturer = "Google",
+            isStale = true,
+        )
+        assertTrue(genericStaleGuidance.startsWith("Watch hasn't checked in recently."))
+        assertTrue(genericStaleGuidance.contains("Settings → Apps → WristCharge"))
     }
 }

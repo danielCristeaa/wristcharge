@@ -10,6 +10,8 @@ object AlertProtocol {
     const val PATH_TEST_ALERT = "/test_alert"
     const val PATH_SETTINGS = "/settings"
     const val PATH_THRESHOLDS = "/thresholds"
+    const val PATH_BATTERY_PING = "/battery_ping"
+    const val PATH_WATCH_HEALTH = "/watch_health"
 
     const val CAPABILITY_MOBILE_APP = "wristcharge_mobile_app"
     const val CAPABILITY_WEAR_APP = "wristcharge_wear_app"
@@ -18,6 +20,13 @@ object AlertProtocol {
     const val KEY_SETTINGS_UPDATED_AT = "updated_at"
     const val KEY_LOW_BATTERY_THRESHOLDS = "low_battery_thresholds"
     const val KEY_THRESHOLDS_UPDATED_AT = "updated_at"
+    const val KEY_WATCH_LAST_CHECK_AT = "watch_last_check_at"
+    const val KEY_WATCH_BATTERY_UNRESTRICTED = "watch_battery_unrestricted"
+    const val KEY_WATCH_MONITORING_ENABLED = "watch_monitoring_enabled"
+    const val KEY_WATCH_BATTERY_PERCENT = "watch_battery_percent"
+    const val KEY_WATCH_IS_CHARGING = "watch_is_charging"
+    const val KEY_WATCH_MANUFACTURER = "watch_manufacturer"
+    const val KEY_WATCH_HEALTH_UPDATED_AT = "updated_at"
 
     const val MIN_THRESHOLD_PERCENT = 1
     const val MAX_THRESHOLD_PERCENT = 99

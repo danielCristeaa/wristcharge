@@ -5,6 +5,10 @@
 - **100% Local:** Zero analytics, zero cloud/backend, zero tracking. Alerts and settings travel directly between watch and phone over Google's Wearable Data Layer API (`CapabilityClient`, `MessageClient`, and `DataClient`), with `allowBackup="false"`.
 - **Configurable Alerts & Snooze:** Customize low-battery thresholds on the phone, enable the **80% Charge Alert** to protect battery health, snooze low-battery alerts for **30m** or **1h** (automatically cancelled once charging starts), and optionally enable **Critical DND Bypass (≤ 15%)**.
 - **Battery-Friendly & Expected Latency:** Watch checks run every 15 minutes via `WorkManager` while on battery (no persistent foreground service on the watch; Android wakes `WearableListenerService` on the phone on demand). Because `WorkManager` enforces a 15-minute minimum periodic interval and Wear OS Doze can defer background work, low-battery alerts may arrive up to ~15 minutes (or longer under Doze) after crossing a threshold. While charging below 80% with the high-charge alert enabled, the watch schedules 3-minute follow-up checks so the 80% alert arrives promptly.
+- **Sleep & Doze Resilience:**
+  - **Phone-Initiated Watch Pings:** Every 30 minutes, `WatchHealthPingWorker` on the phone sends `/battery_ping` over the Wearable Data Layer to wake `WearSettingsListenerService` on the watch, trigger an immediate battery check, and sync `/watch_health` status back to the phone.
+  - **Immediate OS Broadcast Triggers:** `BatteryEventReceiver` on the watch listens for `ACTION_BATTERY_LOW`, `ACTION_POWER_CONNECTED`, and `ACTION_POWER_DISCONNECTED` so low-battery warnings and charging transitions fire without waiting on `WorkManager`.
+  - **Staleness Detection & Guidance:** If a connected watch stops checking in for 2+ hours while monitoring is enabled, the phone highlights **Watch Background** in the **Permissions Health** card (with tailored Galaxy Watch or generic Wear OS steps) and posts a rate-limited notification (at most once every 24 hours) that auto-clears as soon as the watch checks in again.
 - **Hysteresis Protection:** Includes a 5% recovery buffer and charging reset so small 1–2% battery fluctuations never spam duplicate alerts.
 
 ### Where Settings Live
@@ -18,18 +22,19 @@
 
 ```mermaid
 flowchart LR
-    W["BatteryCheckWorker (:wear)\n15m periodic / 3m charging"] --> E["ThresholdEvaluator (:shared)\nConfigurable low + 80% high + 5% hysteresis"]
+    W["BatteryCheckWorker & BatteryEventReceiver (:wear)\n15m periodic, 3m charging, OS power/low broadcasts"] --> E["ThresholdEvaluator (:shared)\nConfigurable low + 80% high + 5% hysteresis"]
     E -->|CapabilityClient + MessageClient| M["Wearable Data Layer\n/battery_alert, /high_charge_alert,\n/charging_started, /test_alert"]
     M --> L["BatteryAlertListenerService (:mobile)\nWearableListenerService"]
-    L --> N["NotificationHelper & SnoozeScheduler (:mobile)\nHigh-priority alert, DND bypass, 30m/1h snooze"]
-    S["Phone & Watch Settings UI\n/settings & /thresholds (DataClient)"] <-->|Last-write-wins sync| W
+    L --> N["NotificationHelper & SnoozeScheduler (:mobile)\nAlerts, DND bypass, snooze, & watch health"]
+    S["Phone & Watch Settings / Health\n/settings, /thresholds, /watch_health (DataClient)"] <-->|Last-write-wins & health sync| W
+    P["WatchHealthPingWorker (:mobile)\n30m /battery_ping + 2h staleness check"] -->|MessageClient /battery_ping| W
 ```
 
 | Module | Role | SDK Targets |
 | --- | --- | --- |
-| `:shared` | Pure Kotlin protocol (`AlertProtocol`) and hysteresis evaluator (`ThresholdEvaluator`) + JUnit 5 tests | JVM 17 |
-| `:wear` | Watch app: `WorkManager` battery monitor, DataStore state, `BootReceiver`, Wear Compose Material 3 UI | `minSdk 30`, `targetSdk 35`, `compileSdk 36` |
-| `:mobile` | Phone app: `WearableListenerService`, notification channel, Material 3 status & permission UI | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
+| `:shared` | Pure Kotlin protocol (`AlertProtocol`), hysteresis evaluator (`ThresholdEvaluator`), and staleness evaluator (`WatchStalenessEvaluator`) + JUnit 5 tests | JVM 17 |
+| `:wear` | Watch app: `WorkManager` battery monitor, `BatteryEventReceiver`, `WatchHealthSync`, DataStore state, `BootReceiver`, Wear Compose Material 3 UI | `minSdk 30`, `targetSdk 35`, `compileSdk 36` |
+| `:mobile` | Phone app: `WearableListenerService`, `WatchHealthPingWorker`, `MobileBootReceiver`, notification channels (battery & watch health), Material 3 status & permission UI | `minSdk 26`, `targetSdk 36`, `compileSdk 36` |
 
 > **Pairing requirement:** Both `:mobile` and `:wear` share the exact same `applicationId` (`io.github.danielcristeaa.wristcharge`) and must be signed with the same keystore so the Wearable Data Layer API delivers messages between watch and phone.
 
@@ -128,7 +133,10 @@ Both `:mobile` and `:wear` share the same `applicationId` and **must be signed w
 
 ## Troubleshooting
 
-- **Delayed alerts on Samsung One UI:** Samsung's battery optimization may put companion apps into Deep Sleep. In the WristCharge phone app, tap **Open App Info → Battery → Unrestricted**.
+- **Delayed or missing alerts (Sleeping Apps / Battery Optimization):**
+  - **Phone:** In the WristCharge phone app, tap **Background Battery** in **Permissions Health** → **Battery → Unrestricted**.
+  - **Samsung Galaxy Watch:** Open the **Galaxy Wearable** app on your phone → **Watch settings → Battery → Background usage limits → Never sleeping apps → Add WristCharge**. (One UI Watch does not expose a per-app Unrestricted toggle inside the watch's App Info screen.)
+  - **Other Wear OS watches:** On the watch, open **Settings → Apps → WristCharge → Battery → Unrestricted** (or tap **Allow Background** in the WristCharge watch app).
 - **Test alert says "No phone connected":** Confirm both devices are Bluetooth/Wi-Fi paired in the Galaxy Wearable / Wear OS companion app and that both `:mobile` and `:wear` APKs were built on the same machine (same debug keystore).
 
 ---

@@ -216,7 +216,7 @@
     <header class="hero">
       <span class="badge">100% Local &bull; Zero Data Collection</span>
       <h1>WristCharge &mdash; Privacy Policy</h1>
-      <p class="effective-date">Effective Date: December 14, 2026</p>
+      <p class="effective-date">Effective Date: December 16, 2026</p>
       <p class="summary">
         WristCharge collects <strong>zero personal data</strong> and transmits <strong>nothing off-device</strong>.
         Neither the Android phone app nor the Wear OS watch app requests the <code>android.permission.INTERNET</code> permission.
@@ -258,10 +258,10 @@
         </p>
         <ul>
           <li>
-            <strong>On-Device Preferences:</strong> Settings such as custom battery thresholds, theme selection, and the timestamp/level of the last received alert are stored locally on your device using Android Jetpack DataStore.
+            <strong>On-Device Preferences:</strong> Settings such as custom battery thresholds, theme selection, the timestamp/level of the last received alert, and local watch health status (last check-in timestamp, battery-optimization status, watch manufacturer used to tailor local settings instructions, and staleness notification timestamp) are stored locally on your device using Android Jetpack DataStore.
           </li>
           <li>
-            <strong>Watch-to-Phone Sync:</strong> Battery threshold alerts and settings updates travel directly between your paired Wear OS watch and Android phone over Google's Wearable Data Layer API (local Bluetooth or Wi-Fi connection). There is no developer-operated backend or relay server.
+            <strong>Watch-to-Phone Sync:</strong> Battery threshold alerts, settings updates, local health pings, and watch health status snapshots (last check-in time, battery-optimization status, and watch manufacturer) travel directly between your paired Wear OS watch and Android phone over Google's Wearable Data Layer API (local Bluetooth or Wi-Fi connection). There is no developer-operated backend or relay server.
           </li>
           <li>
             <strong>No Cloud Backup:</strong> Android cloud backup and device-to-device extraction are disabled (<code>allowBackup="false"</code> with explicit <code>data_extraction_rules.xml</code> exclusions) so your preferences and alert state never leave the device.
@@ -276,13 +276,13 @@
         </p>
         <ul>
           <li>
-            <code>POST_NOTIFICATIONS</code> (Phone): Displays local notifications on your phone when your watch battery drops below your configured thresholds.
+            <code>POST_NOTIFICATIONS</code> (Phone): Displays local notifications on your phone when your watch battery crosses your configured thresholds, or when a connected watch stops checking in so you can inspect background battery settings.
           </li>
           <li>
             <code>ACCESS_NOTIFICATION_POLICY</code> (Phone, optional): Allows critical low-battery alerts to bypass Do Not Disturb only if you explicitly enable that option.
           </li>
           <li>
-            <code>RECEIVE_BOOT_COMPLETED</code> (Watch &amp; Phone): Re-schedules periodic local battery checks on the watch after restart and allows AndroidX <code>WorkManager</code> to restore pending local work (such as snooze reminders on the phone) after reboot.
+            <code>RECEIVE_BOOT_COMPLETED</code> (Watch &amp; Phone): Re-schedules periodic local battery checks on the watch and local watch health pings on the phone after restart, and allows AndroidX <code>WorkManager</code> to restore pending local work (such as snooze reminders on the phone) after reboot.
           </li>
           <li>
             <code>WAKE_LOCK</code>, <code>ACCESS_NETWORK_STATE</code>, and <code>FOREGROUND_SERVICE</code> (Merged by AndroidX <code>WorkManager</code>): Automatically merged into the final manifests by Jetpack <code>WorkManager</code> to manage local background job scheduling and constraints. WristCharge itself does not initiate network connections, hold custom wake locks, or run foreground services.

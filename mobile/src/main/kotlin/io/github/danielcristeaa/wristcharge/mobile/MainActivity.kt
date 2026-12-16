@@ -2,6 +2,7 @@ package io.github.danielcristeaa.wristcharge.mobile
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -66,27 +67,47 @@ import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
+import io.github.danielcristeaa.wristcharge.shared.WatchStalenessEvaluator
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
+    private val expandPermissionsFromIntent = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         NotificationHelper.ensureChannel(this)
+        WatchHealthPingWorker.schedule(applicationContext)
+        expandPermissionsFromIntent.value =
+            intent?.getBooleanExtra(NotificationHelper.EXTRA_EXPAND_PERMISSIONS, false) == true
         setContent {
             val mobileStateFlow = remember { MobilePreferences.stateFlow(applicationContext) }
             val mobileState by mobileStateFlow.collectAsState(initial = MobileState())
             WristChargeTheme(themeMode = mobileState.themeMode) {
-                MobileHomeScreen(mobileState = mobileState)
+                MobileHomeScreen(
+                    mobileState = mobileState,
+                    forceExpandPermissions = expandPermissionsFromIntent.value,
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_EXPAND_PERMISSIONS, false)) {
+            expandPermissionsFromIntent.value = true
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MobileHomeScreen(mobileState: MobileState) {
+private fun MobileHomeScreen(
+    mobileState: MobileState,
+    forceExpandPermissions: Boolean = false,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -125,6 +146,10 @@ private fun MobileHomeScreen(mobileState: MobileState) {
         } finally {
             checkingNodes = false
         }
+        if (connectedNodes.isNotEmpty()) {
+            runCatching { MobileSettingsSync.pingWatch(context) }
+        }
+        runCatching { MobileSettingsSync.syncWatchHealthFromDataLayer(context) }
     }
 
     LaunchedEffect(Unit) {
@@ -220,10 +245,41 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                 onRefresh = { scope.launch { refreshNodes() } },
             )
 
+            val staleness = remember(
+                connectedNodes,
+                mobileState.watchMonitoringEnabled,
+                mobileState.watchLastCheckTimestampMs,
+                mobileState.firstUnansweredPingAtMs,
+                mobileState.lastStalenessNotifiedAtMs,
+            ) {
+                val effectiveLastCheck =
+                    mobileState.watchLastCheckTimestampMs ?: mobileState.firstUnansweredPingAtMs
+                WatchStalenessEvaluator.evaluate(
+                    watchConnected = connectedNodes.isNotEmpty(),
+                    watchMonitoringEnabled = mobileState.watchMonitoringEnabled,
+                    watchLastCheckTimestampMs = effectiveLastCheck,
+                    lastStalenessNotifiedAtMs = mobileState.lastStalenessNotifiedAtMs,
+                    nowMs = System.currentTimeMillis(),
+                )
+            }
+            val effectiveHealth = remember(
+                permissionsHealth,
+                mobileState.watchBatteryUnrestricted,
+                mobileState.watchManufacturer,
+                staleness.isStale,
+            ) {
+                permissionsHealth.copy(
+                    watchBatteryUnrestricted = mobileState.watchBatteryUnrestricted,
+                    isWatchStale = staleness.isStale,
+                    watchManufacturer = mobileState.watchManufacturer,
+                )
+            }
+
             PermissionsHealthCard(
-                health = permissionsHealth,
+                health = effectiveHealth,
                 criticalDndBypassEnabled = mobileState.criticalDndBypassEnabled,
                 lowBatteryThresholds = mobileState.lowBatteryThresholds,
+                forceExpanded = forceExpandPermissions,
                 onFixNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !NotificationHelper.hasNotificationPermission(context)
@@ -246,6 +302,7 @@ private fun MobileHomeScreen(mobileState: MobileState) {
                 },
                 onOpenBatterySettings = { PermissionsDeepLinks.openBatterySettings(context) },
                 onOpenDndSettings = { PermissionsDeepLinks.openDndAccessSettings(context) },
+                onCheckWatchHealth = { scope.launch { refreshNodes() } },
             )
 
             Surface(

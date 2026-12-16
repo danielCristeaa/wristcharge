@@ -34,6 +34,12 @@ data class MobileState(
     val highChargeAlertEnabled: Boolean = true,
     val criticalDndBypassEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val watchBatteryUnrestricted: Boolean? = null,
+    val watchLastCheckTimestampMs: Long? = null,
+    val watchMonitoringEnabled: Boolean = true,
+    val watchManufacturer: String? = null,
+    val firstUnansweredPingAtMs: Long? = null,
+    val lastStalenessNotifiedAtMs: Long? = null,
 )
 
 object MobilePreferences {
@@ -47,6 +53,12 @@ object MobilePreferences {
     private val KEY_SETTINGS_UPDATED_AT_MS = longPreferencesKey("settings_updated_at_ms")
     private val KEY_CRITICAL_DND_BYPASS_ENABLED = booleanPreferencesKey("critical_dnd_bypass_enabled")
     private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+    private val KEY_WATCH_BATTERY_UNRESTRICTED = booleanPreferencesKey("watch_battery_unrestricted")
+    private val KEY_WATCH_LAST_CHECK_TIMESTAMP_MS = longPreferencesKey("watch_last_check_timestamp_ms")
+    private val KEY_WATCH_MONITORING_ENABLED = booleanPreferencesKey("watch_monitoring_enabled")
+    private val KEY_WATCH_MANUFACTURER = stringPreferencesKey("watch_manufacturer")
+    private val KEY_FIRST_UNANSWERED_PING_AT_MS = longPreferencesKey("first_unanswered_ping_at_ms")
+    private val KEY_LAST_STALENESS_NOTIFIED_AT_MS = longPreferencesKey("last_staleness_notified_at_ms")
 
     fun stateFlow(context: Context): Flow<MobileState> =
         context.mobileDataStore.data.map { prefs ->
@@ -72,8 +84,16 @@ object MobilePreferences {
                 highChargeAlertEnabled = prefs[KEY_HIGH_CHARGE_ALERT_ENABLED] ?: true,
                 criticalDndBypassEnabled = prefs[KEY_CRITICAL_DND_BYPASS_ENABLED] ?: false,
                 themeMode = themeMode,
+                watchBatteryUnrestricted = prefs[KEY_WATCH_BATTERY_UNRESTRICTED],
+                watchLastCheckTimestampMs = prefs[KEY_WATCH_LAST_CHECK_TIMESTAMP_MS],
+                watchMonitoringEnabled = prefs[KEY_WATCH_MONITORING_ENABLED] ?: true,
+                watchManufacturer = prefs[KEY_WATCH_MANUFACTURER],
+                firstUnansweredPingAtMs = prefs[KEY_FIRST_UNANSWERED_PING_AT_MS],
+                lastStalenessNotifiedAtMs = prefs[KEY_LAST_STALENESS_NOTIFIED_AT_MS],
             )
         }
+
+    suspend fun getState(context: Context): MobileState = stateFlow(context).first()
 
     suspend fun setThemeMode(context: Context, mode: ThemeMode) {
         context.mobileDataStore.edit { prefs ->
@@ -144,6 +164,49 @@ object MobilePreferences {
             prefs[KEY_LAST_ALERT_THRESHOLD] = triggeredThreshold
             prefs[KEY_LAST_ALERT_IS_TEST] = isTest
             prefs[KEY_LAST_ALERT_TYPE] = alertType.name
+        }
+    }
+
+    suspend fun recordWatchHealth(
+        context: Context,
+        lastCheckTimestampMs: Long,
+        batteryUnrestricted: Boolean,
+        monitoringEnabled: Boolean,
+        manufacturer: String?,
+    ) {
+        context.mobileDataStore.edit { prefs ->
+            prefs[KEY_WATCH_LAST_CHECK_TIMESTAMP_MS] = lastCheckTimestampMs
+            prefs[KEY_WATCH_BATTERY_UNRESTRICTED] = batteryUnrestricted
+            prefs[KEY_WATCH_MONITORING_ENABLED] = monitoringEnabled
+            val trimmedManufacturer = manufacturer?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedManufacturer != null) {
+                prefs[KEY_WATCH_MANUFACTURER] = trimmedManufacturer
+            }
+            prefs.remove(KEY_FIRST_UNANSWERED_PING_AT_MS)
+        }
+    }
+
+    suspend fun recordWatchActivity(context: Context, timestampMs: Long) {
+        context.mobileDataStore.edit { prefs ->
+            val current = prefs[KEY_WATCH_LAST_CHECK_TIMESTAMP_MS] ?: 0L
+            if (timestampMs > current) {
+                prefs[KEY_WATCH_LAST_CHECK_TIMESTAMP_MS] = timestampMs
+            }
+            prefs.remove(KEY_FIRST_UNANSWERED_PING_AT_MS)
+        }
+    }
+
+    suspend fun recordUnansweredPingIfAbsent(context: Context, timestampMs: Long) {
+        context.mobileDataStore.edit { prefs ->
+            if (prefs[KEY_FIRST_UNANSWERED_PING_AT_MS] == null) {
+                prefs[KEY_FIRST_UNANSWERED_PING_AT_MS] = timestampMs
+            }
+        }
+    }
+
+    suspend fun recordStalenessNotified(context: Context, timestampMs: Long) {
+        context.mobileDataStore.edit { prefs ->
+            prefs[KEY_LAST_STALENESS_NOTIFIED_AT_MS] = timestampMs
         }
     }
 }

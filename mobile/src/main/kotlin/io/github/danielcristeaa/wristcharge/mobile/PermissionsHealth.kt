@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
+import io.github.danielcristeaa.wristcharge.shared.WatchStalenessEvaluator
 
 enum class OverallHealth {
     HEALTHY,
@@ -27,11 +28,25 @@ data class PermissionsHealthState(
     val notificationsGranted: Boolean,
     val batteryUnrestricted: Boolean,
     val dndAccessGranted: Boolean,
+    val watchBatteryUnrestricted: Boolean? = null,
+    val isWatchStale: Boolean = false,
+    val watchManufacturer: String? = null,
 ) {
+    val watchBackgroundStatus: PermissionStatus
+        get() = when {
+            isWatchStale -> PermissionStatus.WARNING
+            WatchStalenessEvaluator.isSamsungManufacturer(watchManufacturer) ->
+                if (watchBatteryUnrestricted != null) PermissionStatus.GOOD else PermissionStatus.OPTIONAL
+            watchBatteryUnrestricted == false -> PermissionStatus.WARNING
+            watchBatteryUnrestricted == true -> PermissionStatus.GOOD
+            else -> PermissionStatus.OPTIONAL
+        }
+
     val overallHealth: OverallHealth
         get() = when {
             !notificationsGranted -> OverallHealth.ACTION_NEEDED
-            !batteryUnrestricted -> OverallHealth.ATTENTION_RECOMMENDED
+            !batteryUnrestricted || watchBackgroundStatus == PermissionStatus.WARNING ->
+                OverallHealth.ATTENTION_RECOMMENDED
             else -> OverallHealth.HEALTHY
         }
 
@@ -58,17 +73,21 @@ data class PermissionsHealthState(
             notificationsStatus,
             batteryStatus,
             dndStatus(criticalDndBypassEnabled),
+            watchBackgroundStatus,
         )
         return statuses.count { it == PermissionStatus.WARNING || it == PermissionStatus.ERROR }
     }
 
     fun readySummary(criticalDndBypassEnabled: Boolean): Pair<Int, Int> {
-        return if (dndAccessGranted || criticalDndBypassEnabled) {
-            val ready = requiredReadyCount + if (dndAccessGranted) 1 else 0
-            ready to 3
-        } else {
-            requiredReadyCount to requiredTotalCount
-        }
+        val includeDnd = dndAccessGranted || criticalDndBypassEnabled
+        val includeWatch = watchBackgroundStatus != PermissionStatus.OPTIONAL
+        val ready = requiredReadyCount +
+            (if (includeDnd && dndAccessGranted) 1 else 0) +
+            (if (includeWatch && watchBackgroundStatus == PermissionStatus.GOOD) 1 else 0)
+        val total = requiredTotalCount +
+            (if (includeDnd) 1 else 0) +
+            (if (includeWatch) 1 else 0)
+        return ready to total
     }
 }
 
@@ -79,6 +98,19 @@ object PermissionsHealthChecker {
         batteryUnrestricted = isIgnoringBatteryOptimizations(context),
         dndAccessGranted = isNotificationPolicyAccessGranted(context),
     )
+
+    fun watchBatteryGuidance(manufacturer: String?, isStale: Boolean): String {
+        val base = if (WatchStalenessEvaluator.isSamsungManufacturer(manufacturer)) {
+            "Galaxy Wearable → Watch settings → Battery → Background usage limits → Never sleeping apps → WristCharge"
+        } else {
+            "On watch: Settings → Apps → WristCharge → Battery → Unrestricted"
+        }
+        return if (isStale) {
+            "Watch hasn't checked in recently. $base"
+        } else {
+            base
+        }
+    }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false

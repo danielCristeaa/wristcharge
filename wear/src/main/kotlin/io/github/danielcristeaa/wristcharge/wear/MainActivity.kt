@@ -1,5 +1,6 @@
 package io.github.danielcristeaa.wristcharge.wear
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +37,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +64,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
+import io.github.danielcristeaa.wristcharge.shared.WatchStalenessEvaluator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,18 +82,39 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WearHomeScreen() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val wearStateFlow = remember(context) { WearPreferences.stateFlow(context) }
     val wearState by wearStateFlow.collectAsState(initial = WearState())
     var battery by remember { mutableStateOf(BatteryReader.read(context)) }
+    var batteryUnrestricted by remember {
+        mutableStateOf(WatchHealthSync.isIgnoringBatteryOptimizations(context))
+    }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         BatteryReader.read(context)?.let { battery = it }
+        batteryUnrestricted = WatchHealthSync.isIgnoringBatteryOptimizations(context)
         runCatching {
             WearSettingsSync.syncThresholdsFromDataLayer(context)
         }
+        runCatching {
+            WatchHealthSync.pushWatchHealth(context)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = WatchHealthSync.isIgnoringBatteryOptimizations(context)
+                scope.launch {
+                    runCatching { WatchHealthSync.pushWatchHealth(context) }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(testStatus, sending) {
@@ -97,11 +124,16 @@ private fun WearHomeScreen() {
         }
     }
 
+    val canConfigureBatteryOnWatch = remember {
+        !WatchStalenessEvaluator.isSamsungManufacturer(Build.MANUFACTURER)
+    }
+
     WearHomeContent(
         battery = battery,
         wearState = wearState,
         testStatus = testStatus,
         sending = sending,
+        batteryUnrestricted = batteryUnrestricted || !canConfigureBatteryOnWatch,
         onMonitoringChange = { enabled ->
             scope.launch {
                 WearPreferences.setMonitoringEnabled(context, enabled)
@@ -110,6 +142,7 @@ private fun WearHomeScreen() {
                 } else {
                     BatteryCheckWorker.cancel(context)
                 }
+                runCatching { WatchHealthSync.pushWatchHealth(context) }
             }
         },
         onHighChargeAlertChange = { enabled ->
@@ -158,6 +191,9 @@ private fun WearHomeScreen() {
                 }
             }
         },
+        onOpenBatterySettings = {
+            WatchHealthSync.openAppDetailsSettings(context)
+        },
     )
 }
 
@@ -170,6 +206,8 @@ internal fun WearHomeContent(
     onMonitoringChange: (Boolean) -> Unit,
     onHighChargeAlertChange: (Boolean) -> Unit,
     onSendTestAlert: () -> Unit,
+    batteryUnrestricted: Boolean = true,
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     val config = LocalConfiguration.current
     val metrics = remember(config.screenWidthDp, config.screenHeightDp) {
@@ -319,6 +357,31 @@ internal fun WearHomeContent(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                }
+
+                if (!batteryUnrestricted) {
+                    item {
+                        Button(
+                            onClick = onOpenBatterySettings,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WearPalette.SurfaceContainer,
+                                contentColor = WearPalette.Amber,
+                            ),
+                            transformation = SurfaceTransformation(transformationSpec),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = horizontalPadding)
+                                .transformedHeight(this, transformationSpec),
+                        ) {
+                            Text(
+                                text = "Allow Background",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
 
