@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WristCharge — Privacy Policy</title>
-  <meta name="description" content="Privacy Policy for WristCharge: zero personal data collected, nothing transmitted off-device.">
+  <meta name="description" content="Privacy Policy for WristCharge: zero personal data collected, no developer servers.">
   <style>
     :root {
       color-scheme: light dark;
@@ -214,11 +214,11 @@
 <body>
   <div class="container">
     <header class="hero">
-      <span class="badge">100% Local &bull; Zero Data Collection</span>
+      <span class="badge">No Developer Servers &bull; Zero Data Collection</span>
       <h1>WristCharge &mdash; Privacy Policy</h1>
       <p class="effective-date">Effective Date: December 16, 2026</p>
       <p class="summary">
-        WristCharge collects <strong>zero personal data</strong> and transmits <strong>nothing off-device</strong>.
+        WristCharge collects <strong>zero personal data</strong> and runs <strong>no developer servers</strong>.
         Neither the Android phone app nor the Wear OS watch app requests the <code>android.permission.INTERNET</code> permission.
       </p>
     </header>
@@ -247,24 +247,24 @@
           <li>No user accounts, sign-in, or personal identifiers.</li>
           <li>No analytics, telemetry, usage tracking, or advertising IDs.</li>
           <li>No third-party crash reporting, advertising, or tracking SDKs.</li>
-          <li>No remote servers, cloud storage, or external network requests.</li>
+          <li>No developer-operated servers, cloud storage, or direct network requests from the app.</li>
         </ul>
       </section>
 
       <section class="card" aria-labelledby="local-storage">
         <h2 id="local-storage">3. Local Storage &amp; Device-to-Device Communication</h2>
         <p>
-          All app state remains solely on your paired devices:
+          App state is stored locally on your paired devices:
         </p>
         <ul>
           <li>
             <strong>On-Device Preferences:</strong> Settings such as custom battery thresholds, theme selection, the timestamp/level of the last received alert, and local watch health status (last check-in timestamp, battery-optimization status, watch manufacturer used to tailor local settings instructions, and staleness notification timestamp) are stored locally on your device using Android Jetpack DataStore.
           </li>
           <li>
-            <strong>Watch-to-Phone Sync:</strong> Battery threshold alerts, settings updates, local health pings, and watch health status snapshots (last check-in time, battery-optimization status, and watch manufacturer) travel directly between your paired Wear OS watch and Android phone over Google's Wearable Data Layer API (local Bluetooth or Wi-Fi connection). There is no developer-operated backend or relay server.
+            <strong>Watch-to-Phone Sync:</strong> Battery threshold alerts, settings updates, health pings, and watch health status snapshots (last check-in time, battery-optimization status, and watch manufacturer) sync between your paired Wear OS watch and Android phone over Google's Wearable Data Layer API (Bluetooth or Wi-Fi when nearby). There is no developer-operated backend or relay server; when your devices aren't nearby, Google Play services may relay Wearable Data Layer sync through Google's servers.
           </li>
           <li>
-            <strong>No Cloud Backup:</strong> Android cloud backup and device-to-device extraction are disabled (<code>allowBackup="false"</code> with explicit <code>data_extraction_rules.xml</code> exclusions) so your preferences and alert state never leave the device.
+            <strong>No Cloud Backup:</strong> Android cloud backup and device-to-device extraction are disabled (<code>allowBackup="false"</code> with explicit <code>data_extraction_rules.xml</code> exclusions) so your preferences and alert state are excluded from Android Backup.
           </li>
         </ul>
       </section>

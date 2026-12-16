@@ -2,7 +2,7 @@
 
 **WristCharge** is an open-source, privacy-first Android + Wear OS companion app that monitors your Wear OS watch battery level and sends local notifications to your paired Android phone when the battery drops below configurable thresholds (defaults: **50%**, **30%**, and **15%**) or reaches **80%** while charging.
 
-- **100% Local:** Zero analytics, zero cloud/backend, zero tracking. Alerts and settings travel directly between watch and phone over Google's Wearable Data Layer API (`CapabilityClient`, `MessageClient`, and `DataClient`), with `allowBackup="false"`.
+- **Privacy-First (No Developer Servers):** Zero analytics, zero tracking, and no developer backend or `INTERNET` permission. Alerts and settings sync between watch and phone over Google's Wearable Data Layer API (`CapabilityClient`, `MessageClient`, and `DataClient`), with `allowBackup="false"`. When your devices aren't nearby, Google Play services may relay sync through Google's servers.
 - **Configurable Alerts & Snooze:** Customize low-battery thresholds on the phone, enable the **80% Charge Alert** to protect battery health, snooze low-battery alerts for **30m** or **1h** (automatically cancelled once charging starts), and optionally enable **Critical DND Bypass (≤ 15%)**.
 - **Battery-Friendly & Expected Latency:** Watch checks run every 15 minutes via `WorkManager` while on battery (no persistent foreground service on the watch; Android wakes `WearableListenerService` on the phone on demand). Because `WorkManager` enforces a 15-minute minimum periodic interval and Wear OS Doze can defer background work, low-battery alerts may arrive up to ~15 minutes (or longer under Doze) after crossing a threshold. While charging below 80% with the high-charge alert enabled, the watch schedules 3-minute follow-up checks so the 80% alert arrives promptly.
 - **Sleep & Doze Resilience:**
@@ -143,7 +143,7 @@ Both `:mobile` and `:wear` share the same `applicationId` and **must be signed w
 
 ## Privacy Policy
 
-WristCharge collects zero personal data and transmits nothing off-device. See the [Privacy Policy](https://danielcristeaa.github.io/wristcharge/privacy-policy.html) (source in [`docs/privacy-policy.html`](docs/privacy-policy.html)).
+WristCharge collects zero personal data and operates no developer servers. See the [Privacy Policy](https://danielcristeaa.github.io/wristcharge/privacy-policy.html) (source in [`docs/privacy-policy.html`](docs/privacy-policy.html)).
 
 ---
 
