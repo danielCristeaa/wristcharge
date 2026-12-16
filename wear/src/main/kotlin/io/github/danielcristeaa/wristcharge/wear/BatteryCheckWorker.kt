@@ -128,6 +128,23 @@ internal suspend fun executeBatteryCheck(
 
 private val batteryCheckMutex = Mutex()
 
+internal enum class ChargingFollowUpAction {
+    SCHEDULE_REPLACE,
+    SCHEDULE_APPEND,
+    CANCEL,
+    NONE,
+}
+
+internal fun resolveChargingFollowUpAction(
+    scheduleFastChargingCheck: Boolean,
+    isChargingFollowUpWorker: Boolean,
+): ChargingFollowUpAction = when {
+    scheduleFastChargingCheck && isChargingFollowUpWorker -> ChargingFollowUpAction.SCHEDULE_APPEND
+    scheduleFastChargingCheck -> ChargingFollowUpAction.SCHEDULE_REPLACE
+    isChargingFollowUpWorker -> ChargingFollowUpAction.NONE
+    else -> ChargingFollowUpAction.CANCEL
+}
+
 internal suspend fun runSerializedBatteryCheck(
     readState: suspend () -> WearState,
     readBattery: suspend () -> BatterySnapshot?,
@@ -140,8 +157,8 @@ internal suspend fun runSerializedBatteryCheck(
     batteryCheckMutex.withLock {
         val state = readState()
         if (!state.monitoringEnabled) {
-            onScheduleFastChargingCheck(false)
             runCatching { pushWatchHealth(state, null) }
+            onScheduleFastChargingCheck(false)
             return@withLock
         }
 
@@ -154,12 +171,12 @@ internal suspend fun runSerializedBatteryCheck(
 
         val checkTimestampMs = nowMs()
         persistUpdate(update, checkTimestampMs)
-        onScheduleFastChargingCheck(update.scheduleFastChargingCheck)
 
         val updatedState = readState()
         runCatching {
             pushWatchHealth(updatedState, battery)
         }
+        onScheduleFastChargingCheck(update.scheduleFastChargingCheck)
     }
 }
 
@@ -169,16 +186,23 @@ class BatteryCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        runCheckNow(applicationContext)
+        runCheckNow(
+            context = applicationContext,
+            isChargingFollowUpWorker = tags.contains(TAG_CHARGING_CHECK),
+        )
         return Result.success()
     }
 
     companion object {
         private const val UNIQUE_WORK_NAME = "wristcharge_battery_check"
         private const val CHARGING_CHECK_WORK_NAME = "wristcharge_charging_check"
+        private const val TAG_CHARGING_CHECK = "wristcharge_charging_check"
         private const val CHARGING_CHECK_DELAY_MINUTES = 3L
 
-        suspend fun runCheckNow(context: Context) {
+        suspend fun runCheckNow(
+            context: Context,
+            isChargingFollowUpWorker: Boolean = false,
+        ) {
             runSerializedBatteryCheck(
                 readState = { WearPreferences.getState(context) },
                 readBattery = { BatteryReader.read(context) },
@@ -201,10 +225,13 @@ class BatteryCheckWorker(
                     )
                 },
                 onScheduleFastChargingCheck = { scheduleFast ->
-                    if (scheduleFast) {
-                        scheduleChargingFollowUp(context)
-                    } else {
-                        cancelChargingFollowUp(context)
+                    when (resolveChargingFollowUpAction(scheduleFast, isChargingFollowUpWorker)) {
+                        ChargingFollowUpAction.SCHEDULE_REPLACE ->
+                            scheduleChargingFollowUp(context, ExistingWorkPolicy.REPLACE)
+                        ChargingFollowUpAction.SCHEDULE_APPEND ->
+                            scheduleChargingFollowUp(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+                        ChargingFollowUpAction.CANCEL -> cancelChargingFollowUp(context)
+                        ChargingFollowUpAction.NONE -> Unit
                     }
                 },
                 pushWatchHealth = { state, battery ->
@@ -230,14 +257,18 @@ class BatteryCheckWorker(
             )
         }
 
-        fun scheduleChargingFollowUp(context: Context) {
+        fun scheduleChargingFollowUp(
+            context: Context,
+            policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        ) {
             val request = OneTimeWorkRequestBuilder<BatteryCheckWorker>()
                 .setInitialDelay(CHARGING_CHECK_DELAY_MINUTES, TimeUnit.MINUTES)
+                .addTag(TAG_CHARGING_CHECK)
                 .build()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
                 CHARGING_CHECK_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
+                policy,
                 request,
             )
         }

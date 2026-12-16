@@ -423,4 +423,74 @@ class BatteryCheckWorkerTest {
         assertEquals(1, sentCount)
         assertEquals(30, persistedThreshold)
     }
+
+    @Test
+    fun `pushes watch health before scheduling or cancelling fast charging follow-up`() = runBlocking {
+        val events = mutableListOf<String>()
+
+        runSerializedBatteryCheck(
+            readState = {
+                WearState(
+                    monitoringEnabled = true,
+                    highChargeAlertEnabled = true,
+                    lastNotifiedHighThreshold = null,
+                )
+            },
+            readBattery = { BatterySnapshot(percent = 65, isCharging = true) },
+            sendAlert = { _, _, _ -> 1 },
+            persistUpdate = { _, _ -> events += "persist" },
+            onScheduleFastChargingCheck = { scheduleFast -> events += "schedule:$scheduleFast" },
+            pushWatchHealth = { _, _ -> events += "health" },
+        )
+
+        assertEquals(listOf("persist", "health", "schedule:true"), events)
+    }
+
+    @Test
+    fun `pushes watch health before cancelling follow-up when monitoring is disabled`() = runBlocking {
+        val events = mutableListOf<String>()
+
+        runSerializedBatteryCheck(
+            readState = { WearState(monitoringEnabled = false) },
+            readBattery = { BatterySnapshot(percent = 65, isCharging = true) },
+            sendAlert = { _, _, _ -> 1 },
+            persistUpdate = { _, _ -> events += "persist" },
+            onScheduleFastChargingCheck = { scheduleFast -> events += "schedule:$scheduleFast" },
+            pushWatchHealth = { _, _ -> events += "health" },
+        )
+
+        assertEquals(listOf("health", "schedule:false"), events)
+    }
+
+    @Test
+    fun `resolves non-self-cancelling follow-up actions for charging follow-up worker`() {
+        assertEquals(
+            ChargingFollowUpAction.SCHEDULE_REPLACE,
+            resolveChargingFollowUpAction(
+                scheduleFastChargingCheck = true,
+                isChargingFollowUpWorker = false,
+            ),
+        )
+        assertEquals(
+            ChargingFollowUpAction.SCHEDULE_APPEND,
+            resolveChargingFollowUpAction(
+                scheduleFastChargingCheck = true,
+                isChargingFollowUpWorker = true,
+            ),
+        )
+        assertEquals(
+            ChargingFollowUpAction.CANCEL,
+            resolveChargingFollowUpAction(
+                scheduleFastChargingCheck = false,
+                isChargingFollowUpWorker = false,
+            ),
+        )
+        assertEquals(
+            ChargingFollowUpAction.NONE,
+            resolveChargingFollowUpAction(
+                scheduleFastChargingCheck = false,
+                isChargingFollowUpWorker = true,
+            ),
+        )
+    }
 }
