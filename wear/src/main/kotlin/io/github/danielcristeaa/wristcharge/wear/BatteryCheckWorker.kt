@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import io.github.danielcristeaa.wristcharge.shared.ThresholdEvaluator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 internal data class BatteryCheckUpdate(
@@ -124,6 +126,43 @@ internal suspend fun executeBatteryCheck(
     )
 }
 
+private val batteryCheckMutex = Mutex()
+
+internal suspend fun runSerializedBatteryCheck(
+    readState: suspend () -> WearState,
+    readBattery: suspend () -> BatterySnapshot?,
+    sendAlert: suspend (path: String, currentPercent: Int, triggeredThreshold: Int) -> Int,
+    persistUpdate: suspend (BatteryCheckUpdate, Long) -> Unit,
+    onScheduleFastChargingCheck: (Boolean) -> Unit,
+    pushWatchHealth: suspend (WearState, BatterySnapshot?) -> Unit,
+    nowMs: () -> Long = System::currentTimeMillis,
+) {
+    batteryCheckMutex.withLock {
+        val state = readState()
+        if (!state.monitoringEnabled) {
+            onScheduleFastChargingCheck(false)
+            runCatching { pushWatchHealth(state, null) }
+            return@withLock
+        }
+
+        val battery = readBattery() ?: return@withLock
+        val update = executeBatteryCheck(
+            state = state,
+            battery = battery,
+            sendAlert = sendAlert,
+        ) ?: return@withLock
+
+        val checkTimestampMs = nowMs()
+        persistUpdate(update, checkTimestampMs)
+        onScheduleFastChargingCheck(update.scheduleFastChargingCheck)
+
+        val updatedState = readState()
+        runCatching {
+            pushWatchHealth(updatedState, battery)
+        }
+    }
+}
+
 class BatteryCheckWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -140,17 +179,9 @@ class BatteryCheckWorker(
         private const val CHARGING_CHECK_DELAY_MINUTES = 3L
 
         suspend fun runCheckNow(context: Context) {
-            val state = WearPreferences.getState(context)
-            if (!state.monitoringEnabled) {
-                cancelChargingFollowUp(context)
-                runCatching { WatchHealthSync.pushWatchHealth(context, state = state) }
-                return
-            }
-
-            val battery = BatteryReader.read(context) ?: return
-            val update = executeBatteryCheck(
-                state = state,
-                battery = battery,
+            runSerializedBatteryCheck(
+                readState = { WearPreferences.getState(context) },
+                readBattery = { BatteryReader.read(context) },
                 sendAlert = { path, currentPercent, triggeredThreshold ->
                     WearMessageSender.sendAlert(
                         context = context,
@@ -159,32 +190,31 @@ class BatteryCheckWorker(
                         triggeredThreshold = triggeredThreshold,
                     )
                 },
-            ) ?: return
-
-            val checkTimestampMs = System.currentTimeMillis()
-            WearPreferences.updateCheckResult(
-                context = context,
-                lastNotifiedThreshold = update.lastNotifiedThreshold,
-                checkTimestampMs = checkTimestampMs,
-                updateThreshold = update.updateThreshold,
-                lastNotifiedHighThreshold = update.lastNotifiedHighThreshold,
-                updateHighThreshold = update.updateHighThreshold,
+                persistUpdate = { update, checkTimestampMs ->
+                    WearPreferences.updateCheckResult(
+                        context = context,
+                        lastNotifiedThreshold = update.lastNotifiedThreshold,
+                        checkTimestampMs = checkTimestampMs,
+                        updateThreshold = update.updateThreshold,
+                        lastNotifiedHighThreshold = update.lastNotifiedHighThreshold,
+                        updateHighThreshold = update.updateHighThreshold,
+                    )
+                },
+                onScheduleFastChargingCheck = { scheduleFast ->
+                    if (scheduleFast) {
+                        scheduleChargingFollowUp(context)
+                    } else {
+                        cancelChargingFollowUp(context)
+                    }
+                },
+                pushWatchHealth = { state, battery ->
+                    WatchHealthSync.pushWatchHealth(
+                        context = context,
+                        state = state,
+                        battery = battery,
+                    )
+                },
             )
-
-            if (update.scheduleFastChargingCheck) {
-                scheduleChargingFollowUp(context)
-            } else {
-                cancelChargingFollowUp(context)
-            }
-
-            val updatedState = WearPreferences.getState(context)
-            runCatching {
-                WatchHealthSync.pushWatchHealth(
-                    context = context,
-                    state = updatedState,
-                    battery = battery,
-                )
-            }
         }
 
         fun schedule(context: Context) {

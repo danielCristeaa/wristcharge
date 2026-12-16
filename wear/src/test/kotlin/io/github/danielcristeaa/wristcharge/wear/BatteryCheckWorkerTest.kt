@@ -2,6 +2,10 @@ package io.github.danielcristeaa.wristcharge.wear
 
 import io.github.danielcristeaa.wristcharge.shared.AlertProtocol
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -9,6 +13,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.max
 
 class BatteryCheckWorkerTest {
 
@@ -303,5 +309,118 @@ class BatteryCheckWorkerTest {
             sendAlert = { _, _, _ -> 1 },
         )
         assertFalse(alreadyNotified?.scheduleFastChargingCheck ?: true)
+    }
+
+    @Test
+    fun `serializes concurrent battery checks so duplicate alerts are not sent`() = runBlocking {
+        var state = WearState(
+            monitoringEnabled = true,
+            highChargeAlertEnabled = true,
+            lastNotifiedHighThreshold = null,
+        )
+        val firstEnteredSend = CompletableDeferred<Unit>()
+        val releaseFirstSend = CompletableDeferred<Unit>()
+        val inFlight = AtomicInteger(0)
+        val maxInFlight = AtomicInteger(0)
+        val sendCount = AtomicInteger(0)
+
+        suspend fun runOne() {
+            runSerializedBatteryCheck(
+                readState = { state },
+                readBattery = {
+                    val active = inFlight.incrementAndGet()
+                    maxInFlight.updateAndGet { current -> max(current, active) }
+                    BatterySnapshot(percent = 80, isCharging = true)
+                },
+                sendAlert = { _, _, _ ->
+                    if (sendCount.incrementAndGet() == 1) {
+                        firstEnteredSend.complete(Unit)
+                        releaseFirstSend.await()
+                    }
+                    1
+                },
+                persistUpdate = { update, checkTimestampMs ->
+                    state = state.copy(
+                        lastNotifiedThreshold = if (update.updateThreshold) {
+                            update.lastNotifiedThreshold
+                        } else {
+                            state.lastNotifiedThreshold
+                        },
+                        lastNotifiedHighThreshold = if (update.updateHighThreshold) {
+                            update.lastNotifiedHighThreshold
+                        } else {
+                            state.lastNotifiedHighThreshold
+                        },
+                        lastCheckTimestampMs = checkTimestampMs,
+                    )
+                },
+                onScheduleFastChargingCheck = {},
+                pushWatchHealth = { _, _ ->
+                    inFlight.decrementAndGet()
+                },
+            )
+        }
+
+        val job1 = launch(Dispatchers.Default) { runOne() }
+        firstEnteredSend.await()
+        val job2 = launch(Dispatchers.Default) { runOne() }
+        delay(50)
+        releaseFirstSend.complete(Unit)
+        job1.join()
+        job2.join()
+
+        assertEquals(1, maxInFlight.get())
+        assertEquals(1, sendCount.get())
+        assertEquals(80, state.lastNotifiedHighThreshold)
+    }
+
+    @Test
+    fun `releases lock and allows subsequent check after a cancelled check`() = runBlocking {
+        var persistedThreshold: Int? = null
+        var sentCount = 0
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                runSerializedBatteryCheck(
+                    readState = {
+                        WearState(
+                            monitoringEnabled = true,
+                            lowBatteryThresholds = listOf(50, 30, 15),
+                            lastNotifiedThreshold = null,
+                        )
+                    },
+                    readBattery = { BatterySnapshot(percent = 28, isCharging = false) },
+                    sendAlert = { _, _, _ -> throw CancellationException("cancelled") },
+                    persistUpdate = { _, _ -> },
+                    onScheduleFastChargingCheck = {},
+                    pushWatchHealth = { _, _ -> },
+                )
+            }
+        }
+
+        runSerializedBatteryCheck(
+            readState = {
+                WearState(
+                    monitoringEnabled = true,
+                    lowBatteryThresholds = listOf(50, 30, 15),
+                    lastNotifiedThreshold = persistedThreshold,
+                )
+            },
+            readBattery = { BatterySnapshot(percent = 28, isCharging = false) },
+            sendAlert = { _, _, _ ->
+                sentCount++
+                1
+            },
+            persistUpdate = { update, _ ->
+                if (update.updateThreshold) {
+                    persistedThreshold = update.lastNotifiedThreshold
+                }
+            },
+            onScheduleFastChargingCheck = {},
+            pushWatchHealth = { _, _ -> },
+        )
+
+        assertEquals(1, sentCount)
+        assertEquals(30, persistedThreshold)
     }
 }
