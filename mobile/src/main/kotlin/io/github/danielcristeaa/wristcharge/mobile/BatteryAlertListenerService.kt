@@ -11,6 +11,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val WATCH_NAME_LOOKUP_TIMEOUT_MS = 2_000L
+
+internal suspend fun resolveWatchNameWithTimeout(
+    timeoutMs: Long = WATCH_NAME_LOOKUP_TIMEOUT_MS,
+    lookup: suspend () -> String?,
+): String? = try {
+    withTimeoutOrNull(timeoutMs) {
+        lookup()?.takeIf { it.isNotBlank() }
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
 
 class BatteryAlertListenerService : WearableListenerService() {
 
@@ -136,16 +152,12 @@ class BatteryAlertListenerService : WearableListenerService() {
         }
     }
 
-    private suspend fun resolveWatchName(sourceNodeId: String): String? = try {
-        Wearable.getNodeClient(applicationContext)
-            .connectedNodes
-            .await()
-            .firstOrNull { it.id == sourceNodeId }
-            ?.displayName
-            ?.takeIf { it.isNotBlank() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
+    private suspend fun resolveWatchName(sourceNodeId: String): String? =
+        resolveWatchNameWithTimeout {
+            Wearable.getNodeClient(applicationContext)
+                .connectedNodes
+                .await()
+                .firstOrNull { it.id == sourceNodeId }
+                ?.displayName
+        }
 }
