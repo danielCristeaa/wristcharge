@@ -165,6 +165,8 @@ class BatteryCheckWorkerTest {
         assertEquals(listOf(AlertProtocol.PATH_CHARGING_STARTED), sentPaths)
         assertEquals(50, update?.lastNotifiedThreshold)
         assertTrue(update?.updateThreshold == true)
+        assertTrue(update?.chargingNotified == true)
+        assertTrue(update?.updateChargingNotified == true)
     }
 
     @Test
@@ -187,6 +189,62 @@ class BatteryCheckWorkerTest {
         assertEquals(listOf(AlertProtocol.PATH_CHARGING_STARTED), sentPaths)
         assertEquals(15, update?.lastNotifiedThreshold)
         assertFalse(update?.updateThreshold ?: true)
+    }
+
+    @Test
+    fun `does not repeat charging started on subsequent checks while charging`() = runBlocking {
+        val sentPaths = mutableListOf<String>()
+        executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = 15,
+                chargingNotified = true,
+            ),
+            battery = BatterySnapshot(percent = 14, isCharging = true),
+            sendAlert = { path, _, _ ->
+                sentPaths += path
+                1
+            },
+        )
+
+        assertTrue(sentPaths.isEmpty())
+    }
+
+    @Test
+    fun `does not mark chargingNotified when charging started send fails`() = runBlocking {
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = 15,
+                chargingNotified = false,
+            ),
+            battery = BatterySnapshot(percent = 14, isCharging = true),
+            sendAlert = { _, _, _ -> 0 },
+        )
+
+        assertFalse(update?.updateChargingNotified ?: true)
+    }
+
+    @Test
+    fun `resets chargingNotified when unplugged`() = runBlocking {
+        val update = executeBatteryCheck(
+            state = WearState(
+                monitoringEnabled = true,
+                highChargeAlertEnabled = false,
+                lowBatteryThresholds = listOf(50, 30, 15),
+                lastNotifiedThreshold = null,
+                chargingNotified = true,
+            ),
+            battery = BatterySnapshot(percent = 60, isCharging = false),
+            sendAlert = { _, _, _ -> 1 },
+        )
+
+        assertFalse(update?.chargingNotified ?: true)
+        assertTrue(update?.updateChargingNotified == true)
     }
 
     @Test

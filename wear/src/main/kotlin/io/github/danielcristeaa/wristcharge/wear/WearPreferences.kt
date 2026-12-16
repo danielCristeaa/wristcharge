@@ -24,6 +24,7 @@ data class WearState(
     val lowBatteryThresholds: List<Int> = AlertProtocol.DEFAULT_THRESHOLDS,
     val lastNotifiedThreshold: Int? = null,
     val lastNotifiedHighThreshold: Int? = null,
+    val chargingNotified: Boolean = false,
     val lastCheckTimestampMs: Long? = null,
 )
 
@@ -34,6 +35,7 @@ object WearPreferences {
     private val KEY_LOW_BATTERY_THRESHOLDS = stringPreferencesKey("low_battery_thresholds")
     private val KEY_LAST_NOTIFIED_THRESHOLD = intPreferencesKey("last_notified_threshold")
     private val KEY_LAST_NOTIFIED_HIGH_THRESHOLD = intPreferencesKey("last_notified_high_threshold")
+    private val KEY_CHARGING_NOTIFIED = booleanPreferencesKey("charging_notified")
     private val KEY_LAST_CHECK_TIMESTAMP_MS = longPreferencesKey("last_check_timestamp_ms")
 
     fun stateFlow(context: Context): Flow<WearState> =
@@ -44,6 +46,7 @@ object WearPreferences {
                 lowBatteryThresholds = AlertProtocol.decodeThresholds(prefs[KEY_LOW_BATTERY_THRESHOLDS]),
                 lastNotifiedThreshold = prefs[KEY_LAST_NOTIFIED_THRESHOLD],
                 lastNotifiedHighThreshold = prefs[KEY_LAST_NOTIFIED_HIGH_THRESHOLD],
+                chargingNotified = prefs[KEY_CHARGING_NOTIFIED] ?: false,
                 lastCheckTimestampMs = prefs[KEY_LAST_CHECK_TIMESTAMP_MS],
             )
         }
@@ -103,6 +106,8 @@ object WearPreferences {
         updateThreshold: Boolean = true,
         lastNotifiedHighThreshold: Int? = null,
         updateHighThreshold: Boolean = false,
+        chargingNotified: Boolean = false,
+        updateChargingNotified: Boolean = false,
     ) {
         context.wearDataStore.edit { prefs ->
             prefs[KEY_LAST_CHECK_TIMESTAMP_MS] = checkTimestampMs
@@ -119,6 +124,9 @@ object WearPreferences {
                 } else {
                     prefs.remove(KEY_LAST_NOTIFIED_HIGH_THRESHOLD)
                 }
+            }
+            if (updateChargingNotified) {
+                prefs[KEY_CHARGING_NOTIFIED] = chargingNotified
             }
         }
     }

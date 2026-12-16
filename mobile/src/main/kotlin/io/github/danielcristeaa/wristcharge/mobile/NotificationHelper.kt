@@ -20,9 +20,10 @@ object NotificationHelper {
     const val WATCH_HEALTH_CHANNEL_ID = "watch_monitoring_health"
     const val EXTRA_EXPAND_PERMISSIONS = "io.github.danielcristeaa.wristcharge.EXTRA_EXPAND_PERMISSIONS"
     const val CRITICAL_THRESHOLD_PERCENT = 15
-    private const val NOTIFICATION_ID_ALERT = 1001
+    internal const val NOTIFICATION_ID_ALERT = 1001
     private const val NOTIFICATION_ID_TEST = 1002
     private const val NOTIFICATION_ID_STALE = 1003
+    internal const val NOTIFICATION_ID_HIGH_CHARGE = 1004
     private const val REQUEST_CODE_STALE_OPEN = 1003
 
     fun ensureChannel(context: Context) {
@@ -123,6 +124,13 @@ object NotificationHelper {
         }
     }
 
+    internal fun resolveNotificationId(payload: AlertProtocol.BatteryAlertPayload): Int =
+        when (payload.type) {
+            AlertProtocol.AlertType.TEST -> NOTIFICATION_ID_TEST
+            AlertProtocol.AlertType.HIGH_CHARGE -> NOTIFICATION_ID_HIGH_CHARGE
+            AlertProtocol.AlertType.LOW_BATTERY -> NOTIFICATION_ID_ALERT
+        }
+
     fun showBatteryAlert(
         context: Context,
         payload: AlertProtocol.BatteryAlertPayload,
@@ -189,7 +197,7 @@ object NotificationHelper {
             }
         }
 
-        val id = if (payload.isTest) NOTIFICATION_ID_TEST else NOTIFICATION_ID_ALERT
+        val id = resolveNotificationId(payload)
         try {
             NotificationManagerCompat.from(context).notify(id, builder.build())
         } catch (_: SecurityException) {

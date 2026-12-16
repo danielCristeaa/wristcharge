@@ -162,4 +162,33 @@ class SnoozeReminderTest {
         assertEquals("Galaxy Watch battery is at 80%. Unplug to protect battery health.", content.body)
         assertFalse(content.showSnoozeActions)
     }
+
+    @Test
+    fun `resolveNotificationId assigns distinct IDs for low battery, high charge, and test alerts`() {
+        val lowId = NotificationHelper.resolveNotificationId(
+            AlertProtocol.BatteryAlertPayload(
+                currentPercent = 28,
+                triggeredThreshold = 30,
+                type = AlertProtocol.AlertType.LOW_BATTERY,
+            ),
+        )
+        val highId = NotificationHelper.resolveNotificationId(
+            AlertProtocol.BatteryAlertPayload(
+                currentPercent = 82,
+                triggeredThreshold = 80,
+                type = AlertProtocol.AlertType.HIGH_CHARGE,
+            ),
+        )
+        val testId = NotificationHelper.resolveNotificationId(
+            AlertProtocol.BatteryAlertPayload(
+                currentPercent = 65,
+                triggeredThreshold = 65,
+                isTest = true,
+                type = AlertProtocol.AlertType.TEST,
+            ),
+        )
+
+        assertEquals(NotificationHelper.NOTIFICATION_ID_ALERT, lowId)
+        assertEquals(3, setOf(lowId, highId, testId).size)
+    }
 }

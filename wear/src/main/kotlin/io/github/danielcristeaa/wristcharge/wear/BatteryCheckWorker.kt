@@ -20,6 +20,8 @@ internal data class BatteryCheckUpdate(
     val updateThreshold: Boolean,
     val lastNotifiedHighThreshold: Int?,
     val updateHighThreshold: Boolean,
+    val chargingNotified: Boolean = false,
+    val updateChargingNotified: Boolean = false,
     val scheduleFastChargingCheck: Boolean = false,
 )
 
@@ -85,6 +87,8 @@ internal suspend fun executeBatteryCheck(
                 updateThreshold = sentCount > 0,
                 lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
                 updateHighThreshold = highChanged,
+                chargingNotified = false,
+                updateChargingNotified = state.chargingNotified,
             )
         }
         highTriggered != null -> {
@@ -98,20 +102,29 @@ internal suspend fun executeBatteryCheck(
                 updateThreshold = lowChanged,
                 lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
                 updateHighThreshold = sentCount > 0,
+                chargingNotified = true,
+                updateChargingNotified = sentCount > 0 && !state.chargingNotified,
             )
         }
         else -> {
-            if (battery.isCharging && state.lastNotifiedThreshold != null) {
-                sendAlertBestEffort(
+            val (nextChargingNotified, shouldUpdateChargingNotified) = if (!battery.isCharging) {
+                false to state.chargingNotified
+            } else if (state.lastNotifiedThreshold != null && !state.chargingNotified) {
+                val sentCount = sendAlertBestEffort(
                     path = AlertProtocol.PATH_CHARGING_STARTED,
                     threshold = 0,
                 )
+                (sentCount > 0) to (sentCount > 0)
+            } else {
+                state.chargingNotified to false
             }
             BatteryCheckUpdate(
                 lastNotifiedThreshold = lowEvaluation.newLastNotifiedThreshold,
                 updateThreshold = lowChanged,
                 lastNotifiedHighThreshold = highEvaluation.newLastNotifiedThreshold,
                 updateHighThreshold = highChanged,
+                chargingNotified = nextChargingNotified,
+                updateChargingNotified = shouldUpdateChargingNotified,
             )
         }
     }
@@ -222,6 +235,8 @@ class BatteryCheckWorker(
                         updateThreshold = update.updateThreshold,
                         lastNotifiedHighThreshold = update.lastNotifiedHighThreshold,
                         updateHighThreshold = update.updateHighThreshold,
+                        chargingNotified = update.chargingNotified,
+                        updateChargingNotified = update.updateChargingNotified,
                     )
                 },
                 onScheduleFastChargingCheck = { scheduleFast ->
